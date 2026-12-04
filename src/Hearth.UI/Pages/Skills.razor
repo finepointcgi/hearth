@@ -79,8 +79,8 @@
     <AgentImportCard />
     <MudPaper Class="card" Elevation="0">
         <div class="row">
-            <span class="grow"><b>Starter skills</b><br /><span class="muted small">Job pipeline, interview prep, meal plan, meeting prep, email triage, research report and weekly review. They use whatever you've connected (mail, calendar, documents, To Do).</span></span>
-            <MudButton Variant="Variant.Text" Color="Color.Primary" OnClick="AddStarters">Add missing</MudButton>
+            <span class="grow"><b>Starter skills</b><br /><span class="muted small">Job pipeline, interview prep, meal plan, meeting prep, email triage, waiting on, research report and weekly review. They use whatever you've connected (mail, calendar, documents, To Do). Copies you haven't changed are brought up to date.</span></span>
+            <MudButton Variant="Variant.Text" Color="Color.Primary" OnClick="AddStarters">Add or update</MudButton>
         </div>
         @if (_starterMessage is not null) { <span class="muted small">@_starterMessage</span> }
     </MudPaper>
@@ -318,6 +318,13 @@
     private async Task AddStarters()
     {
         var added = await Hearth.Core.Services.StarterSkills.AddMissingAsync(Store);
-        _starterMessage = added == 0 ? "You have all of them." : $"Added {added} starter skill{(added == 1 ? "" : "s")}.";
+        var updated = await Hearth.Core.Services.StarterSkills.UpdateUntouchedAsync(Store);
+        _starterMessage = (added, updated) switch
+        {
+            (0, 0) => "You have all of them, up to date.",
+            (_, 0) => $"Added {added} starter skill{(added == 1 ? "" : "s")}.",
+            (0, _) => $"Updated {updated} starter skill{(updated == 1 ? "" : "s")} you hadn't changed.",
+            _ => $"Added {added} and updated {updated} starter skill{(updated == 1 ? "" : "s")} you hadn't changed.",
+        };
     }
 }

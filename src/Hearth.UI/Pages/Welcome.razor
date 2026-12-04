@@ -8,7 +8,7 @@
 
 <div class="settings welcome-setup">
     <div class="setup-head">
-        <div class="welcome-logo">H</div>
+        <div class="welcome-logo flame"><img src="_content/Hearth.UI/hearth-flame.png" alt="" /></div>
         <h1>Welcome to Hearth</h1>
         <p class="muted">Three quick steps: connect a model, meet your bots, and take Hearth with you. You can change everything later.</p>
         <ol class="setup-steps">
@@ -68,7 +68,7 @@
             <p class="muted small">Bots are AI teammates with their own role, abilities and memory. Start with a ready-made team, or one bot.</p>
             <button class="setup-choice" @onclick="AddTeam">
                 <span class="needs-icon"><Icon Name="users" Size="18" /></span>
-                <span class="grow"><b>Add the starter team</b><br /><span class="muted small">@string.Join(", ", BotTemplates.All.Take(5).Select(t => t.Name)): they can hand work to each other</span></span>
+                <span class="grow"><b>Add the starter team</b><br /><span class="muted small">@string.Join(", ", BotTemplates.Starter.Select(t => $"{t.Name} ({t.Title.ToLowerInvariant()})")): they can hand work to each other</span></span>
                 <Icon Name="chevron-right" />
             </button>
             <div class="template-grid">
@@ -190,7 +190,7 @@
         _error = null;
         try
         {
-            foreach (var t in BotTemplates.All.Take(5).Where(t => State.Bots.All(b => b.Name != t.Name))) await Bots.SaveAsync(t);
+            foreach (var t in BotTemplates.StarterToAdd(State.Bots.Select(b => b.Name))) await Bots.SaveAsync(t);
             _step = 3;
         }
         catch (Exception ex) { _error = ex.Message; }

@@ -20,6 +20,9 @@ public static class ServiceCollectionExtensions
         services.AddSingleton<Desktop.SandboxDesktops>();
         services.Replace(ServiceDescriptor.Singleton<ISandboxDesktops>(sp => sp.GetRequiredService<Desktop.SandboxDesktops>()));
         services.AddSingleton<IToolProvider, Desktop.DesktopToolProvider>();
+        services.Replace(ServiceDescriptor.Singleton(_ => Audio.AudioCaptures.ForCurrentOs()));
+        services.Replace(ServiceDescriptor.Singleton<Hearth.Core.Services.Mail.IOutlookClassic>(_ =>
+            OperatingSystem.IsWindows() ? new Mail.WindowsOutlook() : new Hearth.Core.Services.Mail.NoOutlookClassic()));
         return services;
     }
 }

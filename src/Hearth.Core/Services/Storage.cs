@@ -287,8 +287,15 @@ public sealed class ConversationStore(IAppPaths paths)
 
     public DateTime FileTime(string id) => File.Exists(FileFor(id)) ? File.GetLastWriteTimeUtc(FileFor(id)) : DateTime.UtcNow;
 
+    /// <summary>Chats marked as holding Outlook content this run, so an older copy of one saved later keeps the mark.</summary>
+    private readonly System.Collections.Concurrent.ConcurrentDictionary<string, bool> _outlook = new();
+
     public async Task SaveAsync(Conversation conversation, bool notify = true)
     {
+        // Saved by work that holds Outlook content (a bot it messaged, a helper, a task it started): it holds some too.
+        if (Mail.OutlookPrivacy.Active) conversation.HasOutlookContent = true;
+        if (conversation.HasOutlookContent) _outlook[conversation.Id] = true;
+        else if (_outlook.ContainsKey(conversation.Id)) conversation.HasOutlookContent = true;
         await _lock.WaitAsync();
         try { await Json.WriteAtomicAsync(FileFor(conversation.Id), conversation); }
         finally { _lock.Release(); }

@@ -15,6 +15,9 @@
 @inject Hearth.Core.Llm.ILlmClientFactory Llms
 @inject Hearth.Core.Services.Google.GoogleAuth GoogleAuth
 @inject Hearth.Core.Services.Microsoft.MicrosoftAuth MicrosoftAuth
+@inject Hearth.Core.Services.Meetings.MeetingRecorder Meetings
+@inject Hearth.Core.Services.Mail.OutlookMailIndex OutlookMail
+@inject IAppPaths Paths
 
 <header class="topbar">
     <MudIconButton Size="Size.Small" Class="only-mobile" title="Menu" aria-label="Menu" OnClick="OpenSidebar"><Icon Name="panel-left" /></MudIconButton>
@@ -137,6 +140,12 @@
         </details>
     </MudPaper>
 
+    <MudPaper Class="card" Elevation="0">
+        <h3>Voice</h3>
+        <span class="muted small">How @(string.IsNullOrWhiteSpace(_bot.Name) ? "this bot" : _bot.Name) sounds when replies are read aloud, in live voice chats and in voice replies on Telegram.</span>
+        <BotVoicePicker Bot="_bot" />
+    </MudPaper>
+
     @if (!_isNew)
     {
         <MudPaper Class="card danger" Elevation="0">
@@ -197,10 +206,14 @@
     @if (_bot.Abilities.Code && CodeTools.Available)
     {
         <MudPaper Class="card" Elevation="0">
-            <h3>Coding</h3>
-            <p class="muted small">Start a code session with @(string.IsNullOrWhiteSpace(_bot.Name) ? "this bot" : _bot.Name) from the Code tab. With a project folder set, it can also find, read, edit and test code there in its normal chats and when another bot hands it work (edits it isn't allowed to make without you are refused when you aren't watching).</p>
-            <label>Project folder <span class="muted small">(optional)</span>
-                <MudTextField Variant="Variant.Outlined" Margin="Margin.Dense" Placeholder="Full path, e.g. /Users/me/src/my-app" @bind-Value="_bot.Abilities.ProjectFolder" />
+            <h3>Files and commands on this computer</h3>
+            <p class="muted small">
+                With a folder set, @(string.IsNullOrWhiteSpace(_bot.Name) ? "this bot" : _bot.Name) can find, read and change files
+                there, and run commands in it, in its chats and when another bot hands it work. It can also start a code session from
+                the Code tab. Changes it isn't allowed to make without you are refused when you aren't watching.
+            </p>
+            <label>Folder on this computer <span class="muted small">(optional; everything inside it, sub-folders included)</span>
+                <MudTextField Variant="Variant.Outlined" Margin="Margin.Dense" Placeholder="@(OperatingSystem.IsWindows() ? @"Full path, e.g. C:\Users\you\Documents" : "Full path, e.g. /Users/you/Documents")" @bind-Value="_bot.Abilities.ProjectFolder" />
             </label>
             @if (!string.IsNullOrWhiteSpace(_bot.Abilities.ProjectFolder) && !Directory.Exists(_bot.Abilities.ProjectFolder.Trim()))
             {
@@ -211,6 +224,62 @@
                     <MudSelectItem Value="@(CodePermissionMode.AcceptEdits)">Allow without asking</MudSelectItem>
                     <MudSelectItem Value="@(CodePermissionMode.Plan)">Read only</MudSelectItem>
                 </MudSelect>
+            <span class="small"><b>Commands and Python run</b></span>
+            <div class="seg" role="radiogroup" aria-label="Where commands run">
+                <button class="@(_bot.Abilities.Commands == CommandTarget.Sandbox ? "on" : "")" role="radio" aria-checked="@(_bot.Abilities.Commands == CommandTarget.Sandbox)"
+                        @onclick="() => _bot.Abilities.Commands = CommandTarget.Sandbox">
+                    <b>In the sandbox</b><span class="muted small">A Linux container in Docker that sees only the workspace or this folder. Doesn't ask.</span>
+                </button>
+                <button class="@(_bot.Abilities.Commands == CommandTarget.ThisComputer ? "on" : "")" role="radio" aria-checked="@(_bot.Abilities.Commands == CommandTarget.ThisComputer)"
+                        @onclick="() => _bot.Abilities.Commands = CommandTarget.ThisComputer">
+                    <b>On this computer</b><span class="muted small">Your real PC, as you (@(OperatingSystem.IsWindows() ? "cmd and PowerShell" : "your shell")). Asks before each command.</span>
+                </button>
+            </div>
+            @if (!State.Settings.Tools.Sandbox.Enabled)
+            {
+                <span class="muted small">The code sandbox is off (Settings → Tools and MCP), so commands run on this computer either way, asking first.</span>
+            }
+        </MudPaper>
+    }
+
+    @if (_bot.Abilities.Obsidian)
+    {
+        var teamVault = Hearth.Core.Services.Obsidian.ObsidianVaults.Clean(State.Settings.Obsidian.VaultPath);
+        var ownVault = _ownVault;
+        <MudPaper Class="card" Elevation="0">
+            <h3>Obsidian</h3>
+            <div class="seg" role="radiogroup" aria-label="Which vault">
+                <button class="@(!ownVault ? "on" : "")" role="radio" aria-checked="@(!ownVault)" @onclick="() => { _ownVault = false; _bot.Abilities.ObsidianVault = null; }">
+                    <b>The team vault</b><span class="muted small">@(teamVault ?? "Not set yet: add it in Settings → Notes and meetings")</span>
+                </button>
+                <button class="@(ownVault ? "on" : "")" role="radio" aria-checked="@ownVault" @onclick="() => _ownVault = true">
+                    <b>Its own vault</b><span class="muted small">Only @(string.IsNullOrWhiteSpace(_bot.Name) ? "this bot" : _bot.Name) works in it</span>
+                </button>
+            </div>
+            @if (ownVault)
+            {
+                <MudTextField Variant="Variant.Outlined" Margin="Margin.Dense" Label="Vault folder" @bind-Value="_bot.Abilities.ObsidianVault"
+                              Placeholder="Full path to the folder Obsidian opens" />
+                @if (!string.IsNullOrWhiteSpace(_bot.Abilities.ObsidianVault))
+                {
+                    @if (Hearth.Core.Services.Obsidian.ObsidianVaults.Problem(_bot.Abilities.ObsidianVault, Paths) is { } vaultProblem) { <span class="tiny-error">@vaultProblem</span> }
+                    else { <span class="ok-text small">✓ @Hearth.Core.Services.Obsidian.ObsidianVaults.Describe(_bot.Abilities.ObsidianVault.Trim().Trim('"'))</span> }
+                }
+            }
+            <a class="small" href="settings?tab=notes">Team vault and meeting notes settings</a>
+        </MudPaper>
+    }
+
+    @if (_bot.Abilities.MeetingNotes)
+    {
+        <MudPaper Class="card" Elevation="0">
+            <h3>Meeting notes</h3>
+            <p class="muted small">
+                Ask @(string.IsNullOrWhiteSpace(_bot.Name) ? "this bot" : _bot.Name) to "record this meeting", or use Record in the side rail.
+                Starting a recording asks you first (change that under Permissions → Meeting recording). Where notes are saved, the
+                microphone and keeping the audio are set in <a href="settings?tab=notes">Settings → Notes and meetings</a>.
+            </p>
+            @if (_recordProblem is { } recordProblem) { <span class="muted small">⚠ @recordProblem</span> }
         </MudPaper>
     }
 
@@ -376,6 +445,8 @@
                             <MudSelectItem Value="@(TriggerKind.Sheet)" Disabled="@(!_googleConnected)">📊 A Google Sheet changes@(_googleConnected ? "" : " (connect Google first)")</MudSelectItem>
                             <MudSelectItem Value="@(TriggerKind.Email)" Disabled="@(!_googleConnected)">📧 New email arrives@(_googleConnected ? "" : " (connect Google first)")</MudSelectItem>
                             <MudSelectItem Value="@(TriggerKind.Calendar)" Disabled="@(!_googleConnected)">📅 A calendar event is coming up@(_googleConnected ? "" : " (connect Google first)")</MudSelectItem>
+                            <MudSelectItem Value="@(TriggerKind.OutlookMail)" Disabled="@(OutlookMailProblem() is not null)">📬 New mail arrives in Outlook (this PC)@(OutlookMailProblem() is { } omp ? $" ({omp})" : "")</MudSelectItem>
+                            <MudSelectItem Value="@(TriggerKind.OutlookCalendar)" Disabled="@(OutlookCalendarProblem() is not null)">📅 An Outlook event is coming up (this PC)@(OutlookCalendarProblem() is { } ocp ? $" ({ocp})" : "")</MudSelectItem>
                         </MudSelect>
                 </div>
                 @switch (routine.Trigger)
@@ -467,6 +538,30 @@
                         </div>
                         <span class="muted small">The event's title, time, attendees and notes are passed to the bot — great for meeting prep.</span>
                         break;
+                    case TriggerKind.OutlookCalendar:
+                        <div class="row">
+                            <label><MudNumericField Variant="Variant.Outlined" Margin="Margin.Dense" @bind-Value="routine.LeadMinutes" Style="width:5rem" /> minutes before each event</label>
+                            <label>check every <MudNumericField Variant="Variant.Outlined" Margin="Margin.Dense" @bind-Value="routine.PollMinutes" Style="width:5rem" /> min</label>
+                        </div>
+                        <span class="muted small">
+                            From Outlook (classic) on this computer, while Outlook is open. The event's time, place, attendees and notes
+                            (without join links or passcodes) are passed to the bot. Declined and cancelled events are skipped.
+                        </span>
+                        @if (OutlookCalendarProblem() is { } ocProblem) { <span class="tiny-error">@ocProblem</span> }
+                        break;
+                    case TriggerKind.OutlookMail:
+                        <div class="row">
+                            <MudTextField Variant="Variant.Outlined" Margin="Margin.Dense" Class="grow" @bind-Value="routine.Url" Placeholder="Search, e.g. from:boss or subject:proposal is:unread (default: mail you received)" />
+                            <label>every <MudNumericField Variant="Variant.Outlined" Margin="Margin.Dense" @bind-Value="routine.PollMinutes" Style="width:5rem" /> min</label>
+                        </div>
+                        <span class="muted small">
+                            From Outlook (classic) on this computer, while Outlook is open, with the same filters as mailbox_search; every
+                            word must match. New matching emails from the last @RoutineRunner.OutlookMailNewDays days (sender, subject and
+                            text) are passed to the bot. The first check only notes what's already there. Mail left out by its markings
+                            never reaches a routine.
+                        </span>
+                        @if (OutlookMailProblem() is { } omProblem) { <span class="tiny-error">@omProblem</span> }
+                        break;
                     case TriggerKind.Feed:
                     case TriggerKind.PageChange:
                         <div class="row">
@@ -486,7 +581,7 @@
                 <div class="row">
                     <span class="muted small grow">@(routine.LastRun is { } lr ? $"Last run {lr:MMM d, h:mm tt}" : "Never run")</span>
                     <MudButton Variant="Variant.Text" Color="Color.Primary" Size="Size.Small" Disabled="@(_isNew || _runningRoutine is not null)" OnClick="() => RunNow(routine)">
-                        @(_runningRoutine == routine.Id ? "Running…" : routine.Trigger is TriggerKind.Feed or TriggerKind.PageChange or TriggerKind.Sheet or TriggerKind.Email or TriggerKind.Calendar ? "▶ Check now" : "▶ Test run")
+                        @(_runningRoutine == routine.Id ? "Running…" : routine.Polls ? "▶ Check now" : "▶ Test run")
                     </MudButton>
                 </div>
                 @if (_runResult.TryGetValue(routine.Id, out var rr)) { <span class="muted small">@rr</span> }
@@ -559,6 +654,9 @@
         _bot = existing is null
             ? new Bot { Emoji = "🤖", Name = "", Title = "" }
             : System.Text.Json.JsonSerializer.Deserialize<Bot>(System.Text.Json.JsonSerializer.Serialize(existing))!;
+        _ownVault = !string.IsNullOrWhiteSpace(_bot.Abilities.ObsidianVault);
+        _recordProblem = Meetings.Problem();
+        _outlookProblem = OutlookMail.Problem();
         _catalog = await BuiltIns.CatalogAsync(State.Settings);
         _memories = _isNew ? [] : await Memories.ListAsync(_bot.Id);
         foreach (var r in _bot.Routines) _states[r.Id] = await TriggerStates.GetAsync(r.Id);
@@ -672,6 +770,10 @@
         if (_bot.Versions.Any(v => v.Name.Length == 0)) { _error = "Give each version a name."; return; }
         if (_bot.Versions.GroupBy(v => v.Name, StringComparer.OrdinalIgnoreCase).Any(g => g.Count() > 1)) { _error = "Two versions have the same name."; return; }
         _bot.Abilities.ProjectFolder = string.IsNullOrWhiteSpace(_bot.Abilities.ProjectFolder) ? null : _bot.Abilities.ProjectFolder.Trim();
+        _bot.Abilities.ObsidianVault = _ownVault ? Hearth.Core.Services.Obsidian.ObsidianVaults.Clean(_bot.Abilities.ObsidianVault) : null;
+        if (_bot.Abilities.Obsidian && _bot.Abilities.ObsidianVault is { } vault
+            && Hearth.Core.Services.Obsidian.ObsidianVaults.Problem(vault, Paths) is { } vaultProblem)
+        { _error = "Its own Obsidian vault: " + vaultProblem; return; }
         try
         {
             await Store.SaveAsync(_bot);
@@ -704,6 +806,8 @@
         TriggerKind.Sheet => "What to do with new rows, e.g. For each new lead, research the company and write a summary into column F.",
         TriggerKind.Email => "What to do with new email, e.g. Triage it; if it needs a reply, draft one in my style and tell me.",
         TriggerKind.Calendar => "What to do before a meeting, e.g. Research the attendees and their companies and give me a 5-bullet brief.",
+        TriggerKind.OutlookMail => "What to do with new mail, e.g. Sort it into needs a reply, needs action and FYI, and draft replies to the first group.",
+        TriggerKind.OutlookCalendar => "What to do before a meeting, e.g. Read the latest email with these people about this subject and give me a 5-bullet brief: open questions, what I owe, what they owe.",
         _ => "What to do, e.g. /daily-briefing — or: Search for news about local LLMs from the last day and summarize the top 5.",
     };
 
@@ -716,7 +820,7 @@
         try
         {
             string result;
-            if (routine.Trigger is TriggerKind.Feed or TriggerKind.PageChange or TriggerKind.Sheet or TriggerKind.Email or TriggerKind.Calendar)
+            if (routine.Polls)
             {
                 result = await Routines.PollAsync(_bot!, routine, force: true);
                 _states[routine.Id] = await TriggerStates.GetAsync(routine.Id);
@@ -738,6 +842,19 @@
     }
 
     private bool _busy;
+    private bool _ownVault;
+    private string? _recordProblem;
+    private string? _outlookProblem;
+
+    /// <summary>Why the "new mail arrives in Outlook" trigger can't be used yet; null when it can.</summary>
+    private string? OutlookMailProblem() =>
+        _outlookProblem is not null ? "Outlook (classic) isn't available here"
+        : !State.Settings.OutlookMail.Enabled ? "turn on Outlook on this PC first"
+        : null;
+
+    /// <summary>Why the "Outlook event is coming up" trigger can't be used yet; null when it can.</summary>
+    private string? OutlookCalendarProblem() =>
+        OutlookMailProblem() ?? (!State.Settings.OutlookMail.Calendar ? "turn on its calendar first" : null);
     private bool _googleConnected, _microsoftConnected;
     private string _newMemory = "";
     private string _memoryFilter = "";
@@ -758,7 +875,7 @@
         yield return new("mouse-pointer-click", "Computer use", "See your screen and use mouse & keyboard",
             () => a.ComputerUse, v => a.ComputerUse = v, a.Desktop == DesktopTarget.ThisComputer && !s.Computer.DesktopControl ? "Switch on Computer use on the Computer page, or give it its own sandbox below" : null);
         yield return new("folder", "Files", "Read and write files in the workspace", () => a.Files, v => a.Files = v);
-        yield return new("code", "Code", "Run Python and shell commands, and work in project folders (asks first)",
+        yield return new("code", "Code", "Work in a folder on this computer and run commands, in the sandbox or on this computer (set below)",
             () => a.Code, v => a.Code = v, !s.Tools.PythonEnabled && !s.Computer.AllowCommands ? "Allow Python or commands under Tools / Computer" : null, "tools");
         yield return new("image", "Images", "Generate pictures",
             () => a.Images, v => a.Images = v, s.ImageGen.Backend == ImageBackend.None ? "Pick an image server in Settings" : null, "settings");
@@ -777,6 +894,18 @@
             !_googleConnected && !_microsoftConnected ? "Connect Google or Microsoft on the Connections page" : null, "connections");
         yield return new("folder", "Microsoft 365", "Outlook mail and calendar, OneDrive, Word, Excel and To Do", () => a.Microsoft365, v => a.Microsoft365 = v,
             _microsoftConnected ? null : "Connect Microsoft on the Connections page", "connections");
+        yield return new("mail", "Outlook on this PC", "Search and read your email and calendar from Outlook (classic) on this computer (read-only)",
+            () => a.OutlookClassic, v => a.OutlookClassic = v,
+            _outlookProblem ?? (s.OutlookMail.Enabled ? null : "Turn on Outlook on this PC under Connections → Microsoft"), "connections?tab=microsoft");
+        yield return new("book-open", "Obsidian",
+            s.Obsidian.EveryBot && !string.IsNullOrWhiteSpace(s.Obsidian.VaultPath)
+                ? "Every bot already has the team vault; switch on to give it a vault of its own"
+                : "Search, read and write notes in an Obsidian vault",
+            () => a.Obsidian, v => a.Obsidian = v,
+            string.IsNullOrWhiteSpace(s.Obsidian.VaultPath) && !_ownVault ? "Set the team vault in Settings → Notes and meetings, or give it its own vault below" : null,
+            "settings?tab=notes");
+        yield return new("mic", "Meeting notes", "Record this computer's audio in meetings and write the notes (asks before it starts)",
+            () => a.MeetingNotes, v => a.MeetingNotes = v, _recordProblem, "settings?tab=notes");
         yield return new("plug", "MCP tools", "Tools from your MCP servers", () => a.Mcp, v => a.Mcp = v,
             s.McpServers.Count == 0 ? "No MCP servers added yet" : null, "tools");
     }

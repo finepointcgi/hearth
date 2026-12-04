@@ -196,7 +196,7 @@ public sealed class RunInProjectTool(LinkedFolders folders, CodeSandbox sandbox)
         ("command", "string", "The command line, e.g. dotnet test or npm run build", true),
         ("timeout_seconds", "integer", "Up to 600", false));
     public bool RequiresApproval => true;
-    public bool RequiresApprovalFor(ToolContext ctx) => !sandbox.Active(ctx.Settings);
+    public bool RequiresApprovalFor(ToolContext ctx) => !sandbox.ActiveFor(ctx.Settings, ctx.Bot);
     public string Area => "code";
     public string AreaTitle => "Code";
     public bool IsWrite => true;
@@ -210,7 +210,7 @@ public sealed class RunInProjectTool(LinkedFolders folders, CodeSandbox sandbox)
         if (string.IsNullOrWhiteSpace(command)) return ToolResult.Error("command is required");
         var secs = (int)Math.Clamp(args.Num("timeout_seconds") ?? 180, 5, MaxSeconds);
 
-        return await ProjectCommand.RunAsync(ctx.Settings, sandbox, folder.Path, full, command, folder.SandboxImage, secs, ct);
+        return await ProjectCommand.RunAsync(ctx.Settings, sandbox, folder.Path, full, command, folder.SandboxImage, secs, ct, ctx.Bot);
     }
 }
 
@@ -219,9 +219,9 @@ public sealed class RunInProjectTool(LinkedFolders folders, CodeSandbox sandbox)
 internal static class ProjectCommand
 {
     public static async Task<ToolResult> RunAsync(AppSettings settings, CodeSandbox sandbox, string projectRoot, string workDir,
-        string command, string? image, int secs, CancellationToken ct)
+        string command, string? image, int secs, CancellationToken ct, Bot? bot = null)
     {
-        if (sandbox.Active(settings))
+        if (sandbox.ActiveFor(settings, bot))
         {
             // The whole project is mounted (so builds see everything); start in the requested sub-folder.
             var sub = Path.GetRelativePath(projectRoot, workDir).Replace('\\', '/');

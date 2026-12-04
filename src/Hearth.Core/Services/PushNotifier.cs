@@ -31,7 +31,8 @@ public sealed class NotificationSettings
 }
 
 public sealed class PushNotifier(SettingsStore settingsStore, IHttpClientFactory http, ApprovalCenter approvals, HeartbeatRunner heartbeat,
-    TaskRunner tasks, RoutineRunner routines, ActivityLog activity, BotStore bots, FollowUpRunner followUps, LearningRecap recap)
+    TaskRunner tasks, RoutineRunner routines, ActivityLog activity, BotStore bots, FollowUpRunner followUps, LearningRecap recap,
+    ConversationStore? conversations = null)
 {
     private bool _started;
     private DateTimeOffset _lastProblem;
@@ -66,8 +67,17 @@ public sealed class PushNotifier(SettingsStore settingsStore, IHttpClientFactory
     {
         try
         {
-            var s = (await settingsStore.GetAsync()).Notifications;
+            var settings = await settingsStore.GetAsync();
+            var s = settings.Notifications;
             if (!s.Enabled || !wanted(s)) return;
+            // A chat with Outlook content: nothing from it leaves Hearth, details or task titles.
+            if (conversationId is not null && settings.OutlookMail.LocalModelsOnly && conversations is not null
+                && (await conversations.GetAsync(conversationId))?.HasOutlookContent == true)
+            {
+                if (title.StartsWith("Task: ")) title = "Task update";
+                await SendAsync(s, title, "Open Hearth to see more.", tag, conversationId, priority);
+                return;
+            }
             await SendAsync(s, title, s.IncludeDetails ? detail : "Open Hearth to see more.", tag, conversationId, priority);
         }
         catch { /* notifications are best effort */ }

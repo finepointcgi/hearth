@@ -56,8 +56,8 @@ again (their data is kept, and they keep their passwords).
 | **Block** | The tool is hidden from bots entirely. |
 
 Areas include: Web, Browser, Your computer, Workspace files, Code, Google Sheets, Gmail, Sending email, Calendar,
-Microsoft 365, Sending Outlook email, Google Docs & Drive, Contacts, Documents, Memory, Teamwork, Skills, Remote
-computers, Bot inbox, and one row per MCP server.
+Microsoft 365, Sending Outlook email, Outlook on this PC, Google Docs & Drive, Contacts, Documents, Obsidian, Meeting
+recording, Memory, Teamwork, Skills, Remote computers, Bot inbox, and one row per MCP server.
 
 Buttons at the bottom:
 
@@ -67,7 +67,29 @@ Buttons at the bottom:
 ### Always allowed
 
 When you click **Always allow** on an approval, it's listed here ("*bot* may run *tool* without asking"). **Ask again**
-takes it back.
+takes it back. Phone calls and saving drafts in Outlook on this PC never offer **Always allow**; set the area itself
+to Allow above if a routine needs it.
+
+### Outlook content stays on local models
+
+With **Only local models** on (Connections → Microsoft → Outlook on this PC, the default), a chat that has used mail or
+calendar from Outlook on this PC is marked 🔒 and:
+
+- uses only model servers on this computer or your network, for every reply, title, summary and check (cloud backup
+  servers are skipped; if none is local, the reply stops with an explanation);
+- passes the mark on to any bot it messages, helper it starts or task it creates, and back to a bot that asked it;
+- isn't sent to chat apps, phone notifications or webhooks (they get a note to open Hearth instead), and stays out of
+  chat search;
+- teaches Hearth nothing automatically (memories, people notes, skills), and facts saved in it stay with the bot.
+
+The Outlook tools refuse a bot on a cloud model, routines with Outlook triggers fail with a clear message, and the
+tools can't be called from scripts (the sandbox can reach the internet). A mark stays on the chat; start a new chat
+to leave it behind.
+
+Not covered: what a local model chooses to send through other tools it has (web search, browser, MCP servers, other
+AI agents), and
+backups to a folder you choose (chats are included; the Outlook index isn't). Turn off abilities an email bot doesn't
+need; Iris has none of them.
 
 ### What bots did (audit log)
 

@@ -54,6 +54,43 @@ public sealed partial class SpeechService(IHttpClientFactory http)
         return (await res.Content.ReadAsByteArrayAsync(ct), res.Content.Headers.ContentType?.MediaType ?? "audio/mpeg");
     }
 
+    /// <summary>
+    /// The voices the text-to-speech server offers, sorted, when it lists them (Kokoro-FastAPI does, at
+    /// /v1/audio/voices); null when it doesn't, so the voice is typed in. Throws with a message when the server can't be reached.
+    /// </summary>
+    public async Task<IReadOnlyList<string>?> VoicesAsync(VoiceSettings s, CancellationToken ct)
+    {
+        if (string.IsNullOrWhiteSpace(s.TtsUrl)) throw new InvalidOperationException("No text-to-speech server configured.");
+        using var cts = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        cts.CancelAfter(TimeSpan.FromSeconds(10));
+        foreach (var path in new[] { "/audio/voices", "/audio/speech/voices", "/voices" })
+        {
+            string body;
+            try
+            {
+                using var res = await Client.GetAsync(V1(s.TtsUrl) + path, cts.Token);
+                if (!res.IsSuccessStatusCode) continue;
+                body = await res.Content.ReadAsStringAsync(cts.Token);
+            }
+            catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException && !ct.IsCancellationRequested)
+            {
+                throw new InvalidOperationException($"Couldn't reach the text-to-speech server: {ex.Message}");
+            }
+            JsonNode? json;
+            try { json = JsonNode.Parse(body); }
+            catch (System.Text.Json.JsonException) { continue; }
+            var items = json as JsonArray ?? json?["voices"] as JsonArray ?? json?["data"] as JsonArray;
+            var names = items?.Select(VoiceName).OfType<string>().Where(n => n.Length > 0).Distinct().Order(StringComparer.OrdinalIgnoreCase).ToList();
+            if (names is { Count: > 0 }) return names;
+        }
+        return null;
+    }
+
+    /// <summary>A voice as a name, or an object with voice_id, id or name.</summary>
+    private static string? VoiceName(JsonNode? n) =>
+        n is JsonValue v && v.TryGetValue<string>(out var name) ? name.Trim()
+        : (n?["voice_id"] ?? n?["id"] ?? n?["name"])?.ToString().Trim();
+
     /// <summary>Strips Markdown/code so text reads naturally aloud.</summary>
     public static string ForSpeech(string markdown)
     {

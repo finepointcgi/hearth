@@ -1,0 +1,349 @@
+@page "/meetings"
+@page "/meetings/{Id}"
+@using Hearth.Core.Services.Meetings
+@using Hearth.Core.Services.Obsidian
+@inherits StatefulComponent
+@inject MeetingStore Store
+@inject MeetingRecorder Recorder
+@inject AudioTranscriber Transcriber
+@inject ConversationStore Conversations
+@inject BotStore Bots
+@inject NavigationManager Nav
+@inject IJSRuntime JS
+
+@if (_meeting is { } m)
+{
+    <header class="topbar">
+        <MudIconButton Size="Size.Small" Class="only-mobile" title="Menu" aria-label="Menu" OnClick="OpenSidebar"><Icon Name="panel-left" /></MudIconButton>
+        <MudIconButton Size="Size.Small" Href="meetings" title="All meetings" aria-label="All meetings"><Icon Name="chevron-left" /></MudIconButton>
+        <h2 class="topbar-title ellipsis">@m.Title</h2>
+        <span class="spacer"></span>
+        @if (m.OpenUri is { } uri) { <MudButton Variant="Variant.Text" Color="Color.Primary" Href="@uri" Class="only-desktop">Open in Obsidian</MudButton> }
+        @if (_bot is not null) { <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="AskBot">Ask @_bot.Name</MudButton> }
+    </header>
+    <div class="settings meeting">
+        <div class="meeting-meta muted small">
+            <span>@m.StartedAt.ToString("dddd, MMMM d, yyyy, h:mm tt")</span>
+            <span>@MeetingNotes.Duration(m.Length)</span>
+            @if (m.BotName is { } by) { <span>Notes by @by</span> }
+            @if (!string.IsNullOrEmpty(m.Where)) { <span title="@m.NotePath">Saved in @m.Where</span> }
+        </div>
+        <TabBar Label="Meeting" Tabs="DetailTabs" @bind-Value="_tab" />
+        @if (_tab == "notes")
+        {
+            <MudPaper Class="card" Elevation="0">
+                <div class="md meeting-notes"><Markdown Text="@m.Notes" /></div>
+                <div class="row">
+                    <span class="muted small grow">Written by AI from the recording. Check names, numbers and dates before relying on them.</span>
+                    @if (m.OpenUri is { } obsidian) { <MudButton Variant="Variant.Text" Color="Color.Primary" Size="Size.Small" Href="@obsidian" Class="only-mobile">Open in Obsidian</MudButton> }
+                    <MudButton Variant="Variant.Text" Color="Color.Primary" Size="Size.Small" OnClick="CopyNotes">@(_copied ? "Copied ✓" : "Copy notes")</MudButton>
+                </div>
+            </MudPaper>
+        }
+        else
+        {
+            var parts = MeetingStore.Parts(m.Transcript);
+            var find = _find.Trim();
+            var hits = find.Length == 0 ? parts : parts.Where(p => p.Text.Contains(find, StringComparison.OrdinalIgnoreCase)).ToList();
+            <MudPaper Class="card" Elevation="0">
+                <div class="row">
+                    <label class="search-box grow"><Icon Name="search" Size="16" /><MudTextField Variant="Variant.Text" Underline="false" Placeholder="Find in the transcript" @bind-Value="_find" Immediate="true" aria-label="Find in the transcript" /></label>
+                    @if (find.Length > 0) { <span class="muted small">@hits.Count of @parts.Count parts</span> }
+                    <MudButton Variant="Variant.Text" Color="Color.Primary" Size="Size.Small" OnClick="CopyTranscript">@(_copiedTranscript ? "Copied ✓" : "Copy")</MudButton>
+                </div>
+                @if (parts.Count == 0)
+                {
+                    <p class="muted">Nothing was heard in this recording.</p>
+                }
+                @foreach (var p in hits)
+                {
+                    <div class="tx-part">
+                        <span class="tx-time">@(p.Stamp.Length > 0 ? p.Stamp : "·")</span>
+                        <p>@Highlight(p.Text, find)</p>
+                    </div>
+                }
+                <span class="muted small">Automatic transcript: speech recognition can mishear words, and speakers aren't labeled. Times mark 5-minute pieces.</span>
+            </MudPaper>
+        }
+        <MudPaper Class="card" Elevation="0">
+            @if (_confirmDelete)
+            {
+                <span>Delete “@m.Title”?</span>
+                <span class="muted small">@(m.NotePath is null ? "This removes it from Hearth."
+                    : m.TranscriptPath is null ? "Removing it from Hearth leaves the saved note where it is."
+                    : "Removing it from Hearth leaves the saved note and transcript where they are.")</span>
+                <div class="row">
+                    <MudButton Variant="Variant.Outlined" Color="Color.Error" OnClick="() => Delete(false)">Remove from Hearth</MudButton>
+                    @if (m.NotePath is not null) { <MudButton Variant="Variant.Outlined" Color="Color.Error" OnClick="() => Delete(true)">Also delete the saved files</MudButton> }
+                    <MudButton Variant="Variant.Text" OnClick="() => _confirmDelete = false">Cancel</MudButton>
+                </div>
+            }
+            else
+            {
+                <div class="row">
+                    <span class="muted small grow">@(m.Sources.Length > 0 ? $"Recorded from {m.Sources}." : "")</span>
+                    <MudButton Variant="Variant.Text" Color="Color.Error" OnClick="() => _confirmDelete = true">Delete meeting</MudButton>
+                </div>
+            }
+            @if (_error is not null) { <MudAlert Severity="Severity.Error" Variant="Variant.Text" Dense="true" Class="hearth-alert error-box">@_error</MudAlert> }
+        </MudPaper>
+    </div>
+}
+else if (Id is not null && _loaded)
+{
+    <header class="topbar">
+        <MudIconButton Size="Size.Small" Class="only-mobile" title="Menu" aria-label="Menu" OnClick="OpenSidebar"><Icon Name="panel-left" /></MudIconButton>
+        <h2 class="topbar-title">Meetings</h2>
+    </header>
+    <div class="empty muted">That meeting isn't here any more. <a href="meetings">See all meetings</a></div>
+}
+else
+{
+    <header class="topbar">
+        <MudIconButton Size="Size.Small" Class="only-mobile" title="Menu" aria-label="Menu" OnClick="OpenSidebar"><Icon Name="panel-left" /></MudIconButton>
+        <h2 class="topbar-title">Meetings</h2>
+    </header>
+    <div class="settings">
+        <MudPaper Class="card" Elevation="0">
+            @if (Recorder.Recording is { } r)
+            {
+                <div class="row">
+                    <span class="rec-dot" aria-hidden="true"></span>
+                    <span class="grow"><b>Recording “@r.Title”</b> <span class="muted small">since @r.StartedAt.ToString("h:mm tt") · @r.Sources</span></span>
+                    <MudButton Variant="Variant.Filled" Color="Color.Error" OnClick="Stop" Disabled="@_busy">■ Stop and write notes</MudButton>
+                </div>
+                <span class="muted small">Rename it or discard it from the bar at the top of the page.</span>
+            }
+            else if (_problem is not null)
+            {
+                <h3>Record a meeting</h3>
+                <span class="muted small">⚠ @_problem</span>
+            }
+            else
+            {
+                <h3>Record a meeting</h3>
+                <div class="row">
+                    <MudTextField Class="grow" Variant="Variant.Outlined" Margin="Margin.Dense" Label="Meeting title (optional)" @bind-Value="_title" Placeholder="e.g. Weekly program review" />
+                    <MudButton Variant="Variant.Filled" Color="Color.Error" OnClick="Start" Disabled="@_busy">● Start recording</MudButton>
+                </div>
+                <span class="muted small">
+                    Records what this computer plays@(State.Settings.Meetings.Microphone ? " and your microphone" : ""). When you stop,
+                    @(_noteTaker?.Name ?? "Hearth") writes the notes and saves them to @Destination().
+                    <a href="settings?tab=notes">Change this</a>
+                </span>
+                <span class="small rec-consent">Tell everyone in the meeting before you record, and follow your organization's rules for sensitive or controlled information.</span>
+            }
+            @if (_transcription is { ready: false } t)
+            {
+                <MudAlert Severity="Severity.Warning" Variant="Variant.Text" Dense="true" Class="hearth-alert">
+                    Transcription isn't set up yet, so notes can't be written: @t.how. <a href="settings?tab=voice">Set it up in Voice</a>
+                </MudAlert>
+            }
+            @if (_error is not null) { <MudAlert Severity="Severity.Error" Variant="Variant.Text" Dense="true" Class="hearth-alert error-box">@_error</MudAlert> }
+        </MudPaper>
+
+        @if (Recorder.Working is { } step)
+        {
+            <MudPaper Class="card" Elevation="0">
+                <div class="row"><MudProgressCircular Size="Size.Small" Indeterminate="true" /><span>Writing meeting notes: @step…</span></div>
+            </MudPaper>
+        }
+
+        @if (_pending.Count > 0)
+        {
+            <MudPaper Class="card" Elevation="0">
+                <h3>Waiting for notes</h3>
+                <span class="muted small">These recordings are kept on this computer until their notes are written.</span>
+                @foreach (var p in _pending)
+                {
+                    var item = p;
+                    <div class="row">
+                        <span class="grow">@item.Title <span class="muted small">@item.StartedAt.ToString("MMM d, h:mm tt") · @MeetingNotes.Duration(item.Length)</span></span>
+                        <MudButton Variant="Variant.Text" Color="Color.Primary" Size="Size.Small" OnClick="() => Process(item.Id)" Disabled="@(Recorder.Working is not null)">Write notes</MudButton>
+                        <MudButton Variant="Variant.Text" Color="Color.Error" Size="Size.Small" OnClick="() => DeletePending(item.Id)">Delete</MudButton>
+                    </div>
+                }
+            </MudPaper>
+        }
+
+        <MudPaper Class="card" Elevation="0">
+            <div class="row">
+                <h3 class="grow">Meetings</h3>
+                @if (_meetings.Count > 0)
+                {
+                    <label class="search-box"><Icon Name="search" Size="16" /><MudTextField Variant="Variant.Text" Underline="false" Placeholder="Search notes and transcripts" @bind-Value="_search" Immediate="true" aria-label="Search meetings" /></label>
+                }
+            </div>
+            @if (_meetings.Count == 0)
+            {
+                <p class="muted">No meetings yet. Start a recording when a meeting begins, or ask your note-taker to "record this meeting". Notes and transcripts show up here.</p>
+            }
+            else
+            {
+                var list = MeetingStore.Search(_meetings, _search);
+                @foreach (var (meeting, snippet) in list)
+                {
+                    <a class="task-row" href="meetings/@meeting.Id">
+                        <span class="task-state"><Icon Name="file-text" Size="18" /></span>
+                        <span class="grow">
+                            <b>@meeting.Title</b>
+                            <span class="muted small">@meeting.StartedAt.ToString("ddd, MMM d, yyyy, h:mm tt") · @MeetingNotes.Duration(meeting.Length)@(meeting.BotName is { } by ? $" · notes by {by}" : "")</span>
+                            @if (!string.IsNullOrWhiteSpace(snippet)) { <span class="small ellipsis">@snippet</span> }
+                        </span>
+                        <Icon Name="chevron-right" Size="16" />
+                    </a>
+                }
+                @if (list.Count == 0) { <p class="muted">No meeting mentions “@_search.Trim()”.</p> }
+            }
+        </MudPaper>
+    </div>
+}
+
+@code {
+    [Parameter] public string? Id { get; set; }
+
+    private SavedMeeting? _meeting;
+    private Bot? _bot, _noteTaker;
+    private bool _loaded, _busy, _confirmDelete, _copied, _copiedTranscript;
+    private string _tab = "notes", _find = "", _search = "";
+    private string? _title, _error, _problem;
+    private List<SavedMeeting> _meetings = [];
+    private List<PendingMeeting> _pending = [];
+    private (bool ready, string how)? _transcription;
+
+    private IReadOnlyList<TabBar.Item> DetailTabs => [new("notes", "Notes", "file-text"), new("transcript", "Transcript", "mic")];
+
+    protected override void OnInitialized()
+    {
+        base.OnInitialized();
+        Store.Changed += OnChanged;
+        Recorder.Changed += OnChanged;
+        _problem = Recorder.Problem();
+    }
+
+    protected override async Task OnParametersSetAsync()
+    {
+        _error = null;
+        _confirmDelete = false;
+        _find = "";
+        if (Id is not null && Id != _meeting?.Id) _tab = "notes";
+        await LoadAsync();
+        _loaded = true;
+    }
+
+    private async Task LoadAsync()
+    {
+        _meetings = await Store.ListAsync();
+        _meeting = Id is null ? null : _meetings.FirstOrDefault(x => x.Id == Id);
+        _bot = _meeting?.BotId is { } botId ? await Bots.GetAsync(botId) : null;
+        if (Id is null)
+        {
+            _pending = await Recorder.PendingAsync();
+            _noteTaker = await Recorder.NoteTakerAsync();
+            _transcription = await Transcriber.StatusAsync(wavOnly: true);
+        }
+    }
+
+    private async void OnChanged()
+    {
+        try { await LoadAsync(); await InvokeAsync(StateHasChanged); }
+        catch (ObjectDisposedException) { }
+    }
+
+    private string Destination()
+    {
+        var s = State.Settings;
+        if (s.Meetings.SaveTo == MeetingNotesDestination.Folder && ObsidianVaults.Clean(s.Meetings.FolderPath) is { } folder) return folder;
+        if (s.Meetings.SaveTo == MeetingNotesDestination.Obsidian
+            && (ObsidianVaults.For(_noteTaker, s) ?? ObsidianVaults.Clean(s.Obsidian.VaultPath)) is { } vault)
+            return $"the Obsidian vault “{Path.GetFileName(vault.TrimEnd('/', '\\'))}”";
+        return "the workspace's Meetings folder";
+    }
+
+    /// <summary>The text with every match of <paramref name="find"/> marked.</summary>
+    private static RenderFragment Highlight(string text, string find) => builder =>
+    {
+        if (find.Length == 0) { builder.AddContent(0, text); return; }
+        var seq = 0;
+        for (var at = 0; at < text.Length;)
+        {
+            var i = text.IndexOf(find, at, StringComparison.OrdinalIgnoreCase);
+            if (i < 0) { builder.AddContent(seq++, text[at..]); break; }
+            builder.AddContent(seq++, text[at..i]);
+            builder.OpenElement(seq++, "mark");
+            builder.AddContent(seq++, text.Substring(i, find.Length));
+            builder.CloseElement();
+            at = i + find.Length;
+        }
+    };
+
+    private async Task Start()
+    {
+        _error = null;
+        _busy = true;
+        try { await Recorder.StartAsync(_title); _title = null; }
+        catch (Exception ex) { _error = ex.Message; }
+        finally { _busy = false; }
+    }
+
+    private async Task Stop()
+    {
+        _busy = true;
+        try { await Recorder.StopAsync(); }
+        catch (Exception ex) { _error = ex.Message; }
+        finally { _busy = false; }
+    }
+
+    private async Task Process(string id)
+    {
+        _error = null;
+        var result = await Recorder.ProcessAsync(id);
+        if (!result.Ok) _error = result.Message;
+        else Nav.NavigateTo($"meetings/{id}");
+    }
+
+    private async Task DeletePending(string id)
+    {
+        try { await Recorder.DeleteAsync(id); }
+        catch (Exception ex) { _error = ex.Message; }
+    }
+
+    private async Task AskBot()
+    {
+        if (_bot is null || _meeting is null) return;
+        var conv = await Conversations.GetOrCreateDirectAsync(_bot);
+        var draft = $"About the meeting “{_meeting.Title}” on {_meeting.StartedAt:MMMM d} (id {_meeting.Id}): ";
+        Nav.NavigateTo($"c/{conv.Id}?draft={Uri.EscapeDataString(draft)}");
+    }
+
+    private async Task CopyNotes()
+    {
+        if (_meeting is null) return;
+        await JS.InvokeVoidAsync("hearth.copy", $"# {_meeting.Title}\n{_meeting.StartedAt:dddd, MMMM d, yyyy, h:mm tt} · {MeetingNotes.Duration(_meeting.Length)}\n\n{_meeting.Notes}");
+        _copied = true;
+    }
+
+    private async Task CopyTranscript()
+    {
+        if (_meeting is null) return;
+        await JS.InvokeVoidAsync("hearth.copy", _meeting.Transcript.Replace("**", ""));
+        _copiedTranscript = true;
+    }
+
+    private async Task Delete(bool files)
+    {
+        if (_meeting is null) return;
+        var left = await Store.DeleteAsync(_meeting.Id, files);
+        if (left.Count > 0) { _error = "Removed from Hearth, but these files couldn't be deleted: " + string.Join(", ", left); return; }
+        Nav.NavigateTo("meetings");
+    }
+
+    private void OpenSidebar() { State.SidebarOpen = true; State.NotifyChanged(); }
+
+    public override void Dispose()
+    {
+        Store.Changed -= OnChanged;
+        Recorder.Changed -= OnChanged;
+        base.Dispose();
+    }
+}

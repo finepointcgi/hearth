@@ -24,7 +24,8 @@ public sealed class RoutineRunner(
     ActivityLog activity,
     ModelPicker models,
     Google.WorkspaceClient workspace,
-    LearningRecap recap) : IDisposable
+    LearningRecap recap,
+    Mail.OutlookMailIndex? outlookMail = null) : IDisposable
 {
     private const int MaxPayloadChars = 20000;
     private Timer? _timer;
@@ -53,7 +54,7 @@ public sealed class RoutineRunner(
                 foreach (var r in bot.Routines)
                 {
                     if (r.IsDue(now)) await RunAsync(bot, r, null, CancellationToken.None);
-                    else if (r.Trigger is TriggerKind.Feed or TriggerKind.PageChange or TriggerKind.Sheet or TriggerKind.Email or TriggerKind.Calendar)
+                    else if (r.Polls)
                     {
                         var state = await triggerState.GetAsync(r.Id);
                         if (r.IsPollDue(now, state.LastPolled)) await PollAsync(bot, r, state);
@@ -64,8 +65,11 @@ public sealed class RoutineRunner(
         finally { Interlocked.Exchange(ref _busy, 0); }
     }
 
-    /// <summary>Runs a routine now. <paramref name="eventPayload"/> describes the triggering event, if any.</summary>
-    public async Task<string> RunAsync(Bot bot, Routine routine, string? eventPayload, CancellationToken ct)
+    /// <summary>
+    /// Runs a routine now. <paramref name="eventPayload"/> describes the triggering event, if any; <paramref name="outlook"/>
+    /// says it came from Outlook on this PC, so the chat is kept to local models.
+    /// </summary>
+    public async Task<string> RunAsync(Bot bot, Routine routine, string? eventPayload, CancellationToken ct, bool outlook = false)
     {
         // One run per routine at a time; events that arrive meanwhile wait their turn instead of being dropped.
         var gate = _gates.GetOrAdd(routine.Id, _ => new SemaphoreSlim(1, 1));
@@ -91,6 +95,7 @@ public sealed class RoutineRunner(
                 EventPayload = eventPayload is null ? null : Truncate(eventPayload, MaxPayloadChars),
             });
             conv.Unread = true;
+            if (outlook) conv.HasOutlookContent = true;
             var reply = await chat.RunAgentAsync(conv, bot, new SendOptions(model, false, false, true),
                 () => Task.CompletedTask, ct, autoTitle: false, unattended: true,
                 untrustedInput: eventPayload is null ? null : $"the event that triggered \"{routine.Name}\"");
@@ -146,12 +151,15 @@ public sealed class RoutineRunner(
         state.LastPolled = DateTimeOffset.Now;
         try
         {
-            if (r.Trigger is TriggerKind.Sheet or TriggerKind.Email or TriggerKind.Calendar)
+            if (r.Trigger is TriggerKind.Sheet or TriggerKind.Email or TriggerKind.Calendar or TriggerKind.OutlookCalendar
+                or TriggerKind.OutlookMail)
             {
                 var result = r.Trigger switch
                 {
                     TriggerKind.Sheet => await HandleSheetAsync(bot, r, state, force),
                     TriggerKind.Email => await HandleEmailAsync(bot, r, state, force),
+                    TriggerKind.OutlookCalendar => await HandleOutlookCalendarAsync(bot, r, state, force),
+                    TriggerKind.OutlookMail => await HandleOutlookMailAsync(bot, r, state, force),
                     _ => await HandleCalendarAsync(bot, r, state, force),
                 };
                 state.LastError = null;
@@ -245,6 +253,95 @@ public sealed class RoutineRunner(
             await RunAsync(bot, r, payload, CancellationToken.None);
         }
         return $"{fresh.Count} upcoming event(s).";
+    }
+
+    /// <summary>
+    /// Events in Outlook (classic) on this computer starting within LeadMinutes that haven't been announced yet, from
+    /// Hearth's local calendar copy (read again first when Outlook is open).
+    /// </summary>
+    private async Task<string> HandleOutlookCalendarAsync(Bot bot, Routine r, TriggerState state, bool force)
+    {
+        if (outlookMail is null || outlookMail.Problem() is { })
+            throw new InvalidOperationException(outlookMail?.Problem() ?? "Outlook on this PC isn't available here.");
+        var settings = await settingsStore.GetAsync();
+        if (!settings.OutlookMail.Enabled || !settings.OutlookMail.Calendar)
+            throw new InvalidOperationException("Turn on Outlook on this PC, with its calendar, under Connections → Microsoft.");
+        OutlookAllowed(settings, bot);
+        await outlookMail.RefreshCalendarAsync(TimeSpan.FromSeconds(20), CancellationToken.None);
+
+        var now = DateTimeOffset.Now;
+        var lead = Math.Clamp(r.LeadMinutes, 1, 24 * 60);
+        var events = (await outlookMail.EventsAsync(now.AddMinutes(-5), now.AddMinutes(force ? 7 * 24 * 60 : lead)))
+            .Where(e => !e.AllDay && !e.Cancelled && e.Response != 4 && e.Start >= now.AddMinutes(-5)).ToList();
+        string Seen(Mail.EventRecord e) => $"outlook:{e.Id}@{e.Start:o}";
+        var fresh = events.Where(e => !state.SeenIds.Contains(Seen(e))).ToList();
+        if (force && fresh.Count == 0) fresh = events.Take(1).ToList();
+        if (fresh.Count == 0) return "Nothing starting soon.";
+        state.SeenIds = fresh.Select(Seen).Concat(state.SeenIds).Distinct().Take(1000).ToList();
+
+        foreach (var e in force ? fresh.Take(1) : fresh)
+        {
+            var minutes = Math.Max(0, (int)(e.Start - now).TotalMinutes);
+            await RunAsync(bot, r, $"Upcoming Outlook event in {minutes} minutes (id e{e.Id}):\n{Mail.CalendarText.Full(e, 3000)}", CancellationToken.None, outlook: true);
+        }
+        return $"{fresh.Count} upcoming event(s).";
+    }
+
+    /// <summary>How far back the "new Outlook mail" trigger looks, so mail that's only now indexed (a longer "How far
+    /// back", a newly indexed folder) doesn't count as new.</summary>
+    public const int OutlookMailNewDays = 3;
+
+    /// <summary>
+    /// New mail in Outlook (classic) on this computer that matches the routine's search, from Hearth's local copy (which
+    /// picks up new mail first when Outlook is open). The first check only notes what's already there.
+    /// </summary>
+    private async Task<string> HandleOutlookMailAsync(Bot bot, Routine r, TriggerState state, bool force)
+    {
+        if (outlookMail is null || outlookMail.Problem() is { })
+            throw new InvalidOperationException(outlookMail?.Problem() ?? "Outlook on this PC isn't available here.");
+        var settings = await settingsStore.GetAsync();
+        if (!settings.OutlookMail.Enabled)
+            throw new InvalidOperationException("Turn on Outlook on this PC under Connections → Microsoft.");
+        OutlookAllowed(settings, bot);
+        await outlookMail.RefreshAsync(TimeSpan.FromSeconds(30), CancellationToken.None);
+
+        var search = string.IsNullOrWhiteSpace(r.Url) ? "in:inbox" : r.Url.Trim();
+        var q = Mail.MailQuery.Parse(search);
+        var since = DateTimeOffset.Now.AddDays(-OutlookMailNewDays);
+        if (q.After is null || q.After < since) q.After = since;
+        q.Newest = true;
+        q.AllWords = true;
+        q.Max = 50;
+        var mails = (await outlookMail.SearchAsync(q)).Select(h => h.Mail).ToList();
+
+        // Keyed by sender, time and subject rather than the row id, which can change when Outlook moves a message.
+        static string Seen(Mail.MailRecord m) =>
+            "outlook-mail:" + Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(
+                $"{m.FromAddress}|{m.When.ToUnixTimeSeconds()}|{m.Subject}")))[..24];
+        const string Watching = "outlook-mail:watching";
+        var watching = state.SeenIds.Contains(Watching);
+        var fresh = mails.Where(m => !state.SeenIds.Contains(Seen(m))).ToList();
+        state.SeenIds = new[] { Watching }.Concat(mails.Select(Seen)).Concat(state.SeenIds).Distinct().Take(1000).ToList();
+        if (!watching && !force) return $"Watching \"{search}\" ({mails.Count} recent messages); you'll hear about new ones.";
+        // A test run shows the newest match; before the first check everything would look new.
+        if (force && (fresh.Count == 0 || !watching)) fresh = mails.Take(1).ToList();
+        if (fresh.Count == 0) return "No new email.";
+
+        fresh = fresh.OrderBy(m => m.When).ToList();
+        var payload = new StringBuilder($"{fresh.Count} new email(s) in Outlook on this PC matching \"{search}\":\n\n");
+        foreach (var m in fresh.Take(5))
+            payload.AppendLine($"--- id {m.Id} (mailbox_read) ---\n{Truncate(Tools.MailboxReadTool.Full(m), 4000)}\n");
+        foreach (var m in fresh.Skip(5)) payload.AppendLine($"(also) {m.From} — {m.Subject} (id {m.Id})");
+        await RunAsync(bot, r, payload.ToString(), CancellationToken.None, outlook: true);
+        return $"{fresh.Count} new email(s).";
+    }
+
+    /// <summary>Outlook content goes only to a bot on a local model while that's required (checked before anything is read).</summary>
+    private static void OutlookAllowed(AppSettings settings, Bot bot)
+    {
+        if (!Mail.OutlookPrivacy.Allows(settings, settings.ProviderFor(bot)))
+            throw new InvalidOperationException($"{bot.Name} runs on {settings.ProviderFor(bot).Name}, a cloud model, and Outlook on this PC " +
+                "is limited to local models. Give this bot a model on this computer or your network.");
     }
 
     /// <summary>Compares the watched range with last time; new or edited rows go to the bot (with the header row).</summary>

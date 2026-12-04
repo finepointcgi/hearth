@@ -20,7 +20,8 @@ public interface IVoiceInput
 /// <summary>Read-aloud. Uses a TTS server when configured, otherwise the platform's voices.</summary>
 public interface ISpeechOutput
 {
-    Task SpeakAsync(AppSettings settings, string text);
+    /// <summary>Reads <paramref name="text"/> aloud, in <paramref name="bot"/>'s own voice when it has one.</summary>
+    Task SpeakAsync(AppSettings settings, string text, Bot? bot = null);
     Task StopAsync();
 }
 
@@ -94,21 +95,32 @@ public sealed class BrowserVoiceInput(IJSRuntime js, SpeechService speech) : IVo
     private sealed record AudioClip(string Base64, string Mime);
 }
 
+/// <summary>A voice the browser or computer can speak with. Not <see cref="Local"/> = an online voice that sends the text to its provider.</summary>
+public sealed record SystemVoice(string Name, string Lang, bool Local, bool IsDefault);
+
 public sealed class BrowserSpeechOutput(IJSRuntime js, SpeechService speech) : ISpeechOutput
 {
-    public async Task SpeakAsync(AppSettings s, string text)
+    /// <summary>The system voices on this device (empty when it has none, or no speech support).</summary>
+    public static async Task<List<SystemVoice>> VoicesAsync(IJSRuntime js) =>
+        await js.InvokeAsync<List<SystemVoice>>("hearth.voice.voices") ?? [];
+
+    public async Task SpeakAsync(AppSettings s, string text, Bot? bot = null)
     {
         var clean = SpeechService.ForSpeech(text);
         if (clean.Length == 0) return;
-        if (!string.IsNullOrWhiteSpace(s.Voice.TtsUrl))
+        var voice = s.Voice.For(bot);
+        if (!string.IsNullOrWhiteSpace(voice.TtsUrl))
         {
-            var (audio, mime) = await speech.SynthesizeAsync(s.Voice, clean, CancellationToken.None);
-            await js.InvokeVoidAsync("hearth.voice.playAudio", Convert.ToBase64String(audio), mime);
+            try
+            {
+                var (audio, mime) = await speech.SynthesizeAsync(voice, clean, CancellationToken.None);
+                await js.InvokeVoidAsync("hearth.voice.playAudio", Convert.ToBase64String(audio), mime);
+                return;
+            }
+            // The server can't be reached (Docker Desktop isn't running, say): the device's voice rather than silence.
+            catch (HttpRequestException) { }
         }
-        else
-        {
-            await js.InvokeVoidAsync("hearth.voice.speak", clean, s.Voice.Language);
-        }
+        await js.InvokeVoidAsync("hearth.voice.speak", clean, voice.Language, voice.SystemVoice);
     }
 
     public async Task StopAsync() => await js.InvokeVoidAsync("hearth.voice.stopSpeaking");

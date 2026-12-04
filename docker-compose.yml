@@ -19,7 +19,11 @@ services:
     shm_size: "1gb"                  # Chromium needs more than Docker's default 64 MB
 
   # Optional local voices for live conversation mode: `docker compose --profile voice up -d`,
-  # then in Hearth → Settings → Voice set speech-to-text to http://speaches:8000 and text-to-speech to http://kokoro:8880.
+  # then in Hearth → Settings → Voice set speech-to-text to http://speaches:8000 and text-to-speech to http://kokoro:8880
+  # (the desktop app, outside Docker: http://localhost:8880). With an NVIDIA graphics card, use the
+  # ghcr.io/remsky/kokoro-fastapi-gpu image and give the service the GPU (Docker's "GPU support in Compose" docs).
+  # The desktop app can also set Kokoro up by itself:
+  # Settings → Voice → Natural voices.
   speaches:
     profiles: [voice]
     image: ghcr.io/speaches-ai/speaches:latest-cpu
@@ -30,6 +34,8 @@ services:
     profiles: [voice]
     image: ghcr.io/remsky/kokoro-fastapi-cpu:latest
     restart: unless-stopped
+    ports:
+      - "127.0.0.1:8880:8880"        # only this computer, so the desktop app can use it too
 
   # Optional Signal bridge: `docker compose --profile signal up -d`, link it at
   # http://localhost:8081/v1/qrcodelink?device_name=hearth, then in Hearth use http://signal:8080 (or http://localhost:8081 outside Docker).

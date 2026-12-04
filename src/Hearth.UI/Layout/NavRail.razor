@@ -2,10 +2,13 @@
 @inject NavigationManager Nav
 @inject ApprovalCenter Approvals
 @inject CodeTools Code
+@inject Hearth.Core.Services.Meetings.MeetingRecorder Recorder
+@inject Hearth.Core.Services.Meetings.MeetingStore Meetings
+@inject Hearth.Core.Services.Mail.OutlookMailIndex Outlook
 
 <nav class="rail" aria-label="Sections">
-    <a class="rail-logo" href="" title="Hearth" aria-label="Hearth home">H</a>
-    @foreach (var s in ShellSections.All.Where(s => s.Id != "settings" && (s.Id != "code" || Code.Available)))
+    <a class="rail-logo" href="" title="Hearth" aria-label="Hearth home"><img src="_content/Hearth.UI/hearth-flame.png" alt="" /></a>
+    @foreach (var s in ShellSections.All.Where(s => s.Id != "settings" && (s.Id != "code" || Code.Available) && (s.Id != "meetings" || _showMeetings) && (s.Id != "calendar" || Outlook.Problem() is null)))
     {
         @Item(s)
     }
@@ -18,30 +21,46 @@
 </nav>
 
 @code {
-    private RenderFragment Item(ShellSection section) => @<a class="rail-item @(ShellSections.Current(Nav) == section.Id ? "active" : "")" href="@section.Href" title="@section.Title" aria-label="@section.Title">
+    private RenderFragment Item(ShellSection section) => @<a class="rail-item @(ShellSections.Current(Nav) == section.Id ? "active" : "")" href="@section.Href" title="@ItemTitle(section)" aria-label="@ItemTitle(section)">
         <Icon Name="@section.Icon" Size="20" />
         <span class="rail-label">@section.Title</span>
         @if (section.Id == "inbox" && Approvals.Pending.Count > 0)
         {
             <span class="rail-badge" title="Waiting on you">@Approvals.Pending.Count</span>
         }
+        @if (section.Id == "meetings" && Recorder.Recording is not null)
+        {
+            <span class="rail-rec" aria-hidden="true"></span>
+        }
     </a>;
 
-    protected override void OnInitialized()
+    private string ItemTitle(ShellSection section) =>
+        section.Id == "meetings" && Recorder.Recording is not null ? "Meetings (recording now)" : section.Title;
+
+    /// <summary>Meetings shows where this computer can record, or once there are meetings to look back on.</summary>
+    private bool _showMeetings;
+
+    protected override async Task OnInitializedAsync()
     {
         Nav.LocationChanged += OnChange;
         Approvals.Requested += OnApproval;
         Approvals.Resolved += OnResolved;
+        Recorder.Changed += OnRecorder;
+        Meetings.Changed += OnRecorder;
+        _showMeetings = Recorder.Problem() is null || (await Meetings.ListAsync()).Count > 0;
     }
 
     private void OnChange(object? s, LocationChangedEventArgs e) => InvokeAsync(StateHasChanged);
     private void OnApproval(PendingApproval _) => InvokeAsync(StateHasChanged);
     private void OnResolved(PendingApproval _, bool __) => InvokeAsync(StateHasChanged);
+    private void OnRecorder() => InvokeAsync(() => { _showMeetings = _showMeetings || Recorder.Recording is not null; StateHasChanged(); });
 
     public void Dispose()
     {
         Nav.LocationChanged -= OnChange;
         Approvals.Requested -= OnApproval;
         Approvals.Resolved -= OnResolved;
+        Recorder.Changed -= OnRecorder;
+        Meetings.Changed -= OnRecorder;
     }
 }

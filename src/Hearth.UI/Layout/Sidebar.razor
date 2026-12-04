@@ -133,6 +133,18 @@
             </nav>
             break;
 
+        case "meetings":
+            <MeetingsNav OnPick="Close" />
+            break;
+
+        case "calendar":
+            <nav class="side-nav" aria-label="Calendar">
+                <a class="@(Here("calendar") ? "active" : "")" href="calendar" @onclick="Close"><Icon Name="calendar" /> Week</a>
+                <a href="meetings" @onclick="Close"><Icon Name="mic" /> Meetings</a>
+                <a href="connections?tab=microsoft" @onclick="Close"><Icon Name="settings" /> Outlook on this PC</a>
+            </nav>
+            break;
+
         case "library":
             <nav class="side-nav" aria-label="Library">
                 <a class="@(Here("skills") ? "active" : "")" href="skills" @onclick="Close"><Icon Name="zap" /> Skills</a>

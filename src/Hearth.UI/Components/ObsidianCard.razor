@@ -1,0 +1,75 @@
+@using Hearth.Core.Services.Obsidian
+@inject SettingsStore SettingsStore
+@inject AppState State
+@inject IAppPaths Paths
+@inject PlatformInfo Platform
+
+<MudPaper Class="card notes-card" Elevation="0">
+    <h3>Obsidian</h3>
+    <p class="muted small">
+        Bots can search, read and write the Markdown notes in an Obsidian vault on this computer: the folder Obsidian opens.
+        Notes stay where they are, every change a bot makes can be undone, and bots never touch the vault's hidden
+        <code>.obsidian</code> settings and plugins folder.
+    </p>
+    @if (!Platform.AccountMayUseComputer)
+    {
+        <span class="muted small">This account isn't allowed to use folders on this computer. The owner can allow it in Settings → Accounts.</span>
+    }
+    else
+    {
+        <MudTextField Variant="Variant.Outlined" Margin="Margin.Dense" Label="Team vault folder" @bind-Value="_vault"
+                      Placeholder="Full path, e.g. C:\Users\me\Documents\Team vault or /Users/me/Notes" />
+        @if (!string.IsNullOrWhiteSpace(_vault))
+        {
+            @if (ObsidianVaults.Problem(_vault, Paths) is { } problem) { <span class="tiny-error">@problem</span> }
+            else { <span class="ok-text small">✓ @ObsidianVaults.Describe(_vault.Trim().Trim('"'))</span> }
+        }
+        <div class="seg" role="radiogroup" aria-label="Who can use the team vault">
+            <button class="@(_everyBot ? "on" : "")" role="radio" aria-checked="@_everyBot" @onclick="() => _everyBot = true">
+                <b>The whole team</b><span class="muted small">Every bot, and plain chats, can use it</span>
+            </button>
+            <button class="@(!_everyBot ? "on" : "")" role="radio" aria-checked="@(!_everyBot)" @onclick="() => _everyBot = false">
+                <b>Only bots I choose</b><span class="muted small">Switch on Obsidian in a bot's Abilities; a bot can also have a vault of its own there</span>
+            </button>
+        </div>
+        <span class="muted small">@WhoHasAccess()</span>
+        <div class="row">
+            <span class="grow">@if (_message is not null) { <span class="muted small">@_message</span> }</span>
+            <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="Save">Save</MudButton>
+        </div>
+    }
+</MudPaper>
+
+@code {
+    private string? _vault;
+    private bool _everyBot;
+    private string? _message;
+
+    protected override async Task OnInitializedAsync()
+    {
+        var s = await SettingsStore.GetAsync();
+        _vault = s.Obsidian.VaultPath;
+        _everyBot = s.Obsidian.EveryBot;
+    }
+
+    private string WhoHasAccess()
+    {
+        var own = State.Bots.Where(b => b.Abilities.Obsidian && !string.IsNullOrWhiteSpace(b.Abilities.ObsidianVault)).Select(b => $"{b.Name} (own vault)");
+        var team = string.IsNullOrWhiteSpace(_vault) ? []
+            : _everyBot ? State.Bots.Where(b => !(b.Abilities.Obsidian && !string.IsNullOrWhiteSpace(b.Abilities.ObsidianVault))).Select(b => b.Name)
+            : State.Bots.Where(b => b.Abilities.Obsidian && string.IsNullOrWhiteSpace(b.Abilities.ObsidianVault)).Select(b => b.Name);
+        var all = team.Concat(own).ToList();
+        return all.Count == 0 ? "No bot can use Obsidian yet." : "Can use Obsidian: " + string.Join(", ", all) + ".";
+    }
+
+    private async Task Save()
+    {
+        var path = ObsidianVaults.Clean(_vault);
+        if (path is not null && ObsidianVaults.Problem(path, Paths) is { } problem) { _message = problem; return; }
+        var s = await SettingsStore.GetAsync();
+        s.Obsidian.VaultPath = path;
+        s.Obsidian.EveryBot = _everyBot;
+        await SettingsStore.SaveAsync(s);
+        _message = path is null ? "No team vault." : _everyBot ? "Saved. Every bot can use the vault." : "Saved. Bots with the Obsidian ability can use the vault.";
+    }
+}

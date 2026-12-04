@@ -47,6 +47,8 @@ public sealed class ScriptTool(CodeSandbox sandbox, IBotComputer computer) : ITo
 
     public static IEnumerable<ITool> Callable(ToolContext ctx) =>
         ctx.Tools.Values.Where(t => !NotFromScripts.Contains(t.Name)
+            // The sandbox can reach the internet, so Outlook content stays out of scripts while it's kept local.
+            && !(t is MailboxTool && ctx.Settings.OutlookMail.LocalModelsOnly)
             && !PermissionCatalog.NeedsApproval(t, ctx.Settings, ctx)
             && !ContentTrust.ShouldHold(t, ctx));
 

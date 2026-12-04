@@ -400,10 +400,31 @@ window.hearth.voice = {
     });
   },
 
-  speak(text, lang) {
+  // The voices this browser or computer can speak with. Some browsers load them a moment after the page.
+  async voices() {
+    if (!window.speechSynthesis) return [];
+    let list = speechSynthesis.getVoices();
+    if (!list.length) {
+      await new Promise((resolve) => {
+        const done = () => { speechSynthesis.removeEventListener("voiceschanged", done); resolve(); };
+        speechSynthesis.addEventListener("voiceschanged", done);
+        setTimeout(done, 2000);
+      });
+      list = speechSynthesis.getVoices();
+    }
+    return list.map((v) => ({ name: v.name, lang: v.lang, local: v.localService, isDefault: v.default }));
+  },
+
+  // Sets the chosen system voice on an utterance; without one (or when it isn't on this device), the language's default.
+  useVoice(u, lang, name) {
+    const v = name ? speechSynthesis.getVoices().find((x) => x.name === name) : null;
+    if (v) { u.voice = v; u.lang = v.lang; } else u.lang = lang || navigator.language;
+  },
+
+  speak(text, lang, voice) {
     speechSynthesis.cancel();
     const u = new SpeechSynthesisUtterance(text);
-    u.lang = lang || navigator.language;
+    this.useVoice(u, lang, voice);
     speechSynthesis.speak(u);
   },
 
@@ -547,32 +568,36 @@ window.hearth.live = {
     } catch { return () => {}; }
   },
 
-  // Resolves when playback finishes (or is interrupted, by a tap or by talking over it).
-  async speak(text, lang) {
+  // Resolves when playback finishes: true, or false when it was interrupted (by a tap or by talking over it).
+  async speak(text, lang, voice) {
     let unwatch = () => {};
-    await new Promise((resolve) => {
+    const finished = await new Promise((resolve) => {
+      let cancelled = false;
       speechSynthesis.cancel();
       const u = new SpeechSynthesisUtterance(text);
-      u.lang = lang || navigator.language;
-      u.onend = u.onerror = () => resolve();
-      this._cancel = () => { speechSynthesis.cancel(); resolve(); };
+      window.hearth.voice.useVoice(u, lang, voice);
+      u.onend = u.onerror = () => resolve(!cancelled);
+      this._cancel = () => { cancelled = true; speechSynthesis.cancel(); resolve(false); };
       speechSynthesis.speak(u);
       this._watchForVoice(() => this.cancel()).then((stop) => (unwatch = stop));
     });
     unwatch();
+    return finished;
   },
 
   async play(base64, mime) {
     let unwatch = () => {};
-    await new Promise((resolve) => {
+    const finished = await new Promise((resolve) => {
+      let cancelled = false;
       const a = new Audio(`data:${mime};base64,${base64}`);
       this._audio = a;
-      a.onended = a.onerror = () => { this._audio = null; resolve(); };
-      this._cancel = () => { a.pause(); this._audio = null; resolve(); };
-      a.play().catch(() => resolve());
+      a.onended = a.onerror = () => { this._audio = null; resolve(!cancelled); };
+      this._cancel = () => { cancelled = true; a.pause(); this._audio = null; resolve(false); };
+      a.play().catch(() => resolve(true));
       this._watchForVoice(() => this.cancel()).then((stop) => (unwatch = stop));
     });
     unwatch();
+    return finished;
   },
 
   cancel() {

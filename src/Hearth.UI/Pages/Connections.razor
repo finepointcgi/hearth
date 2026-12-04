@@ -162,6 +162,7 @@
     @if (_tab == "microsoft")
     {
     <MicrosoftCard />
+    <OutlookClassicCard />
     }
     @if (_tab == "email")
     {
@@ -186,6 +187,9 @@
     ];
 
     private string _tab = "phone";
+
+    /// <summary>Opens on this tab (e.g. connections?tab=microsoft from a bot's abilities).</summary>
+    [SupplyParameterFromQuery(Name = "tab")] public string? Tab { get; set; }
 
     private Hearth.Core.Services.Google.GoogleConnection _conn = new();
     private AppSettings? _s;
@@ -230,6 +234,7 @@
 
     protected override async Task OnInitializedAsync()
     {
+        if (Tab is { Length: > 0 } t && ConnectionTabs.Any(x => x.Id == t)) _tab = t;
         _conn = await Google.GetAsync();
         _clientId = _conn.ClientId ?? "";
         _s = SettingsCopy.Of(await Store.GetAsync());

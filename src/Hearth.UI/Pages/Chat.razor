@@ -143,7 +143,7 @@
     else if (_conv is null || _conv.Messages.Count == 0)
     {
         <div class="welcome">
-            <div class="welcome-logo">H</div>
+            <div class="welcome-logo flame"><img src="_content/Hearth.UI/hearth-flame.png" alt="" /></div>
             <h1>@Greeting</h1>
             @if (State.FallbackNotice is not null)
             {
@@ -298,7 +298,7 @@
 {
 <Composer @ref="_composer" Busy="Busy" OnSend="Send" OnStop="Stop" Members="Members" OnTalk="ToggleTalk" Talking="Live.Active" />
 }
-<div class="disclaimer">@(Personas.IsLocal(State.Settings.ActiveProvider) ? "Runs on your own hardware" : "Sent to a cloud model") · @State.Settings.ActiveProvider.Name · @(Members.Count switch { 0 => Personas.Get(State.PersonaId).Name + " mode", 1 => Members[0].Name, var n => $"group of {n} bots" })</div>
+<div class="disclaimer">@if (_conv?.HasOutlookContent == true && State.Settings.OutlookMail.LocalModelsOnly) {<span title="This chat has Outlook mail or calendar content, so it uses only models on this computer or your network.">🔒 Outlook content: local models only · </span>}@(Personas.IsLocal(State.Settings.ActiveProvider) ? "Runs on your own hardware" : "Sent to a cloud model") ·@State.Settings.ActiveProvider.Name · @(Members.Count switch { 0 => Personas.Get(State.PersonaId).Name + " mode", 1 => Members[0].Name, var n => $"group of {n} bots" })</div>
 
 @code {
     [Parameter] public string? Id { get; set; }
@@ -523,7 +523,7 @@
         var last = conv.Messages.LastOrDefault();
         if (State.Settings.Voice.AutoReadAloud && !Live.Active && last is { Role: ChatRole.Assistant, Error: null, Content.Length: > 0 })
         {
-            try { await Speech.SpeakAsync(State.Settings, last.Content); } catch { /* read-aloud is best effort */ }
+            try { await Speech.SpeakAsync(State.Settings, last.Content, State.BotById(last.BotId)); } catch { /* read-aloud is best effort */ }
         }
     }
 
@@ -714,7 +714,7 @@
                 if (said is null && _conv?.Messages.Skip(before).ToArray().FirstOrDefault(m => m.Ack) is { } ack)
                 {
                     said = ack.Id;
-                    await Live.SayMeanwhileAsync(State.Settings, ack.Content);
+                    await Live.SayMeanwhileAsync(State.Settings, ack.Content, State.BotById(ack.BotId));
                 }
             }
             await sending;
@@ -723,8 +723,13 @@
             var replies = _conv.Messages.Skip(before + 1)
                 .Where(m => m is { Role: ChatRole.Assistant, Error: null, Behind: false } && m.Content.Length > 0 && m.Id != said).ToList();
             if (replies.Count == 0) return null;
-            if (replies.Count == 1 || Members.Count < 2) return string.Join("\n\n", replies.Select(r => r.Content));
-            return string.Join("\n\n", replies.Select(r => $"{State.BotById(r.BotId ?? "")?.Name ?? "Hearth"} says: {r.Content}"));
+            // Each bot speaks in its own voice; in a group, it says its name first.
+            var group = replies.Count > 1 && Members.Count >= 2;
+            return replies.Select(r =>
+            {
+                var bot = State.BotById(r.BotId);
+                return new LiveReply(group ? $"{bot?.Name ?? "Hearth"} says: {r.Content}" : r.Content, bot);
+            }).ToList();
         });
     }
 

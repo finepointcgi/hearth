@@ -10,17 +10,21 @@ Open **Bots** in the rail. From here you can:
 
 - **+ New bot** — make one from scratch.
 - **New group chat** — start a chat with several bots at once.
-- **Add starter team** — Chief of Staff, Researcher, Engineer, Writer and Critic, already set up to work together.
+- **Add starter team** — seven bots already set up to work together: **Mai** (chief of staff), **Rhea** (researcher),
+  **Theo** (software engineer), **Mika** (writer), **Vera** (reviewer), **Nora** (meeting note-taker) and **Iris** (email
+  assistant; see [Outlook on this PC](Google-Microsoft-and-Email.md#outlook-on-this-pc)). **Paige** (planner)
+  and **Jules** (comedian) are under **Templates**. Teams set up before the bots had people's names keep their bots; adding
+  the starter team only adds the ones that are missing.
 - **Chat** or **Edit** any bot from its card. The small icons on a card show its main abilities.
 
 ## Teamwork settings
 
 The **Teamwork** box at the top of the Bots page decides how a team handles requests:
 
-- **New chats go to** — who answers a new chat by default, usually the coordinator (*Chief of Staff*), or plain Hearth.
+- **New chats go to** — who answers a new chat by default, usually the coordinator (*Mai*), or plain Hearth.
 - **The coordinator plans first** — it answers small things itself, hands clear jobs to one specialist, and splits
   bigger requests across the team (later bots build on earlier ones' work).
-- **When it matters, the reviewer (Critic) checks the team's work** and it's fixed before the final answer.
+- **When it matters, the reviewer (Vera) checks the team's work** and it's fixed before the final answer.
 
 You can always `@mention` a bot to ask it directly. On a local model, team answers take longer, since each bot's step
 is its own model call.
@@ -35,7 +39,8 @@ Click **Edit** on a bot card or its name in the side panel. The editor has five 
 ![Bot editor: Profile](images/bot-editor.png)
 
 - **Identity** — **Emoji** (or an uploaded picture), **Colour**, **Name**.
-- **Title / role** — a short description shown under the name (e.g. *Research & fact-checking*).
+- **Title / role** — a short description shown under the name (e.g. *Researcher & fact-checker*). Bots are introduced
+  by name and title ("You are Rhea, the user's Researcher & fact-checker"), so the title should say what the bot does.
 - **Instructions** — what this bot does, how it works, its tone, what it should never do. This is the most important
   field.
 - **Coordinator ("chief of staff")** — routes work to the other bots and combines their results.
@@ -45,6 +50,10 @@ Click **Edit** on a bot card or its name in the side panel. The editor has five 
 - **Versions** — other models this bot can run on. A coordinator sees them and picks one when a problem needs a
   stronger, faster or more private model. **+ Add version**, then say *when to use it*.
 - **Advanced: limit to specific tools** — narrow the bot down to an exact list of tools.
+- **Voice** — how this bot sounds when its replies are read aloud, in live voice chats and in voice replies in chat
+  apps: one of the text-to-speech server's voices (such as [Natural voices](Voice-and-Images.md#natural-voices)), or
+  without a server one of this device's. **Same as Settings** uses Settings → Voice. **🔊 Test** plays a sample. In a
+  group, each bot speaks in its own voice.
 - **Delete bot** (bottom).
 
 ### Abilities
@@ -55,7 +64,7 @@ Start from a preset, or flip the switches one by one:
 
 | Preset | What it allows |
 |---|---|
-| **Safe Home** | Web search, your documents, calendar, pictures, skills and other bots. No email, files, code, browser, contacts or screen. |
+| **Safe Home** | Web search, your documents, calendar, pictures, skills and other bots. No email, files, code, browser, contacts, screen or meeting recording. |
 | **Careful Work** | Adds the browser, files, email, Google and Microsoft apps, contacts and connected tools. Code edits ask first; no screen control. |
 | **Full Power** | Everything, including your screen and keyboard, and code edits without asking each time. |
 
@@ -72,14 +81,17 @@ elsewhere; it links there.
 | Browser | Use a real browser: sign in, click, fill forms | Desktop or web host with local access |
 | Computer use | See a screen and use mouse & keyboard | A vision model; see below |
 | Files | Read and write files in the workspace folder | — |
-| Code | Run Python and shell commands, work in project folders (asks first) | Desktop or web host with local access |
+| Code | Work in a folder on this computer and run commands and Python, in the sandbox or on this computer | Desktop or web host with local access |
 | Images | Generate pictures | An image server ([Voice and images](Voice-and-Images.md)) |
 | Documents | Search your document library | [Documents](Documents-and-Files.md) |
 | Skills | Use your saved skills | — |
 | Teamwork | Message other bots and hand off work | — |
 | Google Sheets / Gmail / Calendar / Google Docs & Drive / Contacts | Work with your Google account | [Google](Google-Microsoft-and-Email.md) |
 | Microsoft 365 | Outlook mail and calendar, OneDrive, Word, Excel, To Do | [Microsoft](Google-Microsoft-and-Email.md#microsoft-365) |
+| Outlook on this PC | Search and read your email and calendar from Outlook (classic) on this computer, and save drafts you approve (never sends) | Windows desktop app, indexing on ([Outlook on this PC](Google-Microsoft-and-Email.md#outlook-on-this-pc)) |
 | MCP tools | Tools from your MCP servers | [Tools and MCP](Admin-Tools-and-MCP.md) |
+| Obsidian | Search, read and write notes in an Obsidian vault | A vault ([Notes and meetings](Notes-and-Meetings.md)) |
+| Meeting notes | Record this computer's audio in a meeting and write the notes (asks before it starts) | Desktop or web host on that computer, and transcription |
 
 Below the switches are extra settings for some abilities:
 
@@ -89,8 +101,19 @@ Below the switches are extra settings for some abilities:
 - **Computer use**: **Its own sandbox** (a private Linux desktop in Docker; can't see your screen or files, so it
   works without asking) or **This computer** (your real screen; asks before each action). See
   [The bot computer](Admin-Bot-Computer.md).
-- **Coding**: a **Project folder** and **File edits in that folder** (ask / allow / read only). The bot then has
-  coding tools there in its normal chats and when another bot hands it work.
+- **Files and commands on this computer** (the Code ability): a **Folder on this computer** (everything inside it,
+  such as `C:\Users\you\Documents`) and **File edits in that folder** (ask / allow / read only). The bot then finds,
+  reads, changes and runs things there in its normal chats and when another bot hands it work. **Commands and Python
+  run** **In the sandbox** (Docker; sees only the workspace or that folder; doesn't ask) or **On this computer** (your
+  real PC, as you; asks before each command unless Permissions → Code allows it).
+
+To give a bot your computer, switch on **Computer use** (This computer) for the screen and **Code** with a folder and
+**On this computer** for files and commands; each bot is set on its own. What a bot sees on screen or reads from files
+goes to its model, so check that your model is approved for that content.
+- **Obsidian**: **The team vault** or **Its own vault** (a folder only this bot works in). See
+  [Notes and meetings](Notes-and-Meetings.md).
+- **Meeting notes**: where notes are saved, the microphone and keeping the audio are set once for everyone in
+  **Settings → Notes and meetings**.
 
 Whatever you allow here is still subject to the global [Permissions](Admin-Security-and-Permissions.md) page.
 

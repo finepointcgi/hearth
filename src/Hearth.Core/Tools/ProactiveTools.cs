@@ -23,7 +23,8 @@ public sealed class ProactiveToolProvider(IServiceProvider services) : IToolProv
             new CancelFollowUpTool(followUps),
             new StartTaskTool(services),
             new ProposeBotTool(services.GetRequiredService<BotStore>()),
-            new AddRoutineTool(services.GetRequiredService<BotStore>()),
+            new AddRoutineTool(services.GetRequiredService<BotStore>(), services.GetService<PlatformInfo>(),
+                services.GetService<Services.Mail.OutlookMailIndex>(), services.GetService<Services.Google.GoogleAuth>()),
             new RenameChatTool(services.GetRequiredService<ConversationStore>()),
         ]);
     }
@@ -234,19 +235,34 @@ public sealed class ProposeBotTool(BotStore bots) : ITool, IPermissionInfo
 }
 
 /// <summary>
-/// Sets up a scheduled routine for a bot (itself or a teammate): "every Sunday at 10:00, plan the week's meals".
+/// Sets up a routine for a bot (itself or a teammate): on a schedule ("every Sunday at 10:00, plan the week's meals")
+/// or when something happens ("when mail from my manager arrives, sum it up", "15 minutes before each meeting, prep me").
 /// Always asks the user first. The routine runs in that bot's own chat without anyone there.
 /// </summary>
-public sealed class AddRoutineTool(BotStore bots) : ITool, IPermissionInfo
+public sealed class AddRoutineTool(BotStore bots, PlatformInfo? platform = null, Services.Mail.OutlookMailIndex? outlook = null,
+    Services.Google.GoogleAuth? google = null) : ITool, IPermissionInfo
 {
     public const int MaxRoutinesPerBot = 20;
+
+    /// <summary>What can start a routine, as the model names it, and the trigger it becomes.</summary>
+    public static readonly IReadOnlyDictionary<string, TriggerKind> Triggers = new Dictionary<string, TriggerKind>
+    {
+        ["schedule"] = TriggerKind.Schedule, ["new_outlook_mail"] = TriggerKind.OutlookMail, ["outlook_event"] = TriggerKind.OutlookCalendar,
+        ["new_gmail"] = TriggerKind.Email, ["calendar_event"] = TriggerKind.Calendar, ["feed_item"] = TriggerKind.Feed,
+        ["page_change"] = TriggerKind.PageChange, ["sheet_change"] = TriggerKind.Sheet, ["file_in_folder"] = TriggerKind.Folder,
+        ["webhook"] = TriggerKind.Webhook,
+    };
 
     public string Name => "add_routine";
     public string DisplayName => "Add a routine";
     public string Icon => "⏰";
     public string Description =>
-        "Schedule a bot (you or a teammate) to run a prompt regularly, e.g. weekly meal plans. The user approves it. " +
-        "It runs unattended, so put every preference and constraint in the prompt.";
+        "Set up a bot (you or a teammate) to run a prompt on its own: on a schedule (every morning, weekdays, weekly, every " +
+        "N minutes) or whenever something happens: new Outlook mail on this PC matching a search (new_outlook_mail), before " +
+        "each Outlook meeting (outlook_event), new Gmail (new_gmail), before each Google Calendar event (calendar_event), a " +
+        "new item in an RSS/Atom feed (feed_item), a web page changing (page_change), a Google Sheet changing (sheet_change), " +
+        "a file arriving in a folder (file_in_folder), or a webhook. The user approves it. It runs unattended, with what " +
+        "triggered it attached, so put every preference and constraint in the prompt.";
     public JsonObject Parameters => new()
     {
         ["type"] = "object",
@@ -254,13 +270,24 @@ public sealed class AddRoutineTool(BotStore bots) : ITool, IPermissionInfo
         {
             ["bot"] = new JsonObject { ["type"] = "string", ["description"] = "Bot name (default: you)" },
             ["name"] = new JsonObject { ["type"] = "string" },
-            ["prompt"] = new JsonObject { ["type"] = "string" },
-            ["schedule"] = new JsonObject { ["type"] = "string", ["enum"] = new JsonArray("daily", "weekdays", "weekly", "every_minutes") },
-            ["time"] = new JsonObject { ["type"] = "string", ["description"] = "HH:mm" },
-            ["day"] = new JsonObject { ["type"] = "string", ["description"] = "weekly: e.g. Sunday" },
-            ["every_minutes"] = new JsonObject { ["type"] = "integer" },
+            ["prompt"] = new JsonObject { ["type"] = "string", ["description"] = "What to do each time it runs" },
+            ["trigger"] = new JsonObject { ["type"] = "string", ["enum"] = new JsonArray([.. Triggers.Keys.Select(k => (JsonNode?)k)]),
+                ["description"] = "What starts it (default: schedule)" },
+            ["schedule"] = new JsonObject { ["type"] = "string", ["enum"] = new JsonArray("daily", "weekdays", "weekly", "every_minutes"),
+                ["description"] = "trigger schedule: how often" },
+            ["time"] = new JsonObject { ["type"] = "string", ["description"] = "schedule: HH:mm" },
+            ["day"] = new JsonObject { ["type"] = "string", ["description"] = "schedule weekly: e.g. Sunday" },
+            ["every_minutes"] = new JsonObject { ["type"] = "integer", ["description"] = "schedule every_minutes: at least 5" },
+            ["search"] = new JsonObject { ["type"] = "string", ["description"] =
+                "new_outlook_mail: mailbox_search filters, e.g. from:anna subject:invoice (default: mail you receive). new_gmail: a Gmail search (default: in:inbox is:unread)" },
+            ["minutes_before"] = new JsonObject { ["type"] = "integer", ["description"] = "outlook_event / calendar_event: minutes before each event (default 15)" },
+            ["url"] = new JsonObject { ["type"] = "string", ["description"] = "feed_item: the feed URL. page_change: the page URL. sheet_change: the spreadsheet URL, ID or name" },
+            ["range"] = new JsonObject { ["type"] = "string", ["description"] = "sheet_change: A1 range to watch, e.g. Leads!A:F (default: the first tab)" },
+            ["folder"] = new JsonObject { ["type"] = "string", ["description"] = "file_in_folder: full path of the folder to watch" },
+            ["pattern"] = new JsonObject { ["type"] = "string", ["description"] = "file_in_folder: file pattern, e.g. *.pdf (default: all files)" },
+            ["check_every_minutes"] = new JsonObject { ["type"] = "integer", ["description"] = "Mail, events, feeds, pages and sheets: how often to check (default 15)" },
         },
-        ["required"] = new JsonArray("name", "prompt", "schedule"),
+        ["required"] = new JsonArray("name", "prompt"),
     };
     public bool RequiresApproval => true;
     public string Area => "routines";
@@ -283,20 +310,97 @@ public sealed class AddRoutineTool(BotStore bots) : ITool, IPermissionInfo
         var name = args.Str("name")?.Trim();
         var prompt = args.Str("prompt")?.Trim();
         if (string.IsNullOrEmpty(name) || string.IsNullOrEmpty(prompt)) return ToolResult.Error("Give the routine a name and a prompt.");
-        if (Parse(args) is not { } when) return ToolResult.Error(
-            "Give schedule: daily, weekdays or weekly with time (HH:mm, e.g. 09:00) — weekly also needs day (e.g. Sunday) — or every_minutes with every_minutes (at least 5).");
+        var triggerName = (args.Str("trigger") ?? "schedule").Trim().ToLowerInvariant();
+        if (!Triggers.TryGetValue(triggerName, out var trigger))
+            return ToolResult.Error($"trigger is one of: {string.Join(", ", Triggers.Keys)}.");
 
-        var routine = new Routine
-        {
-            Name = name.Length > 60 ? name[..60] : name, Prompt = prompt, Trigger = TriggerKind.Schedule,
-            Schedule = when.schedule, TimeOfDay = when.time, Day = when.day, IntervalMinutes = when.minutes,
-        };
+        var routine = new Routine { Name = name.Length > 60 ? name[..60] : name, Prompt = prompt, Trigger = trigger };
+        if (await SetUpTriggerAsync(routine, args, bot, ctx.Settings) is { } problem) return ToolResult.Error(problem);
         bot.Routines.Add(routine);
         await bots.SaveAsync(bot);
-        var next = routine.NextRun(DateTimeOffset.Now);
-        return new ToolResult($"Routine \"{routine.Name}\" added to {bot.Name}: runs {routine.Describe()}" +
-            (next is { } n ? $", next {FollowUpTool.Describe(n, DateTimeOffset.Now)}" : "") +
-            $". Results appear in {bot.Name}'s own chat. The user can change or turn it off under Bots → {bot.Name} → Routines.");
+        var after = trigger switch
+        {
+            TriggerKind.Schedule when routine.NextRun(DateTimeOffset.Now) is { } n => $", next {FollowUpTool.Describe(n, DateTimeOffset.Now)}",
+            TriggerKind.OutlookMail or TriggerKind.Email or TriggerKind.Feed or TriggerKind.PageChange or TriggerKind.Sheet =>
+                $", checking every {routine.PollMinutes} min. The first check only notes what's already there, so it runs on what's new after that",
+            TriggerKind.OutlookCalendar or TriggerKind.Calendar => $", checking every {routine.PollMinutes} min",
+            TriggerKind.Webhook => ". Its web address and secret are under Bots → " + bot.Name + " → Routines (they aren't shown here)",
+            _ => "",
+        };
+        return new ToolResult($"Routine \"{routine.Name}\" added to {bot.Name}: runs {routine.Describe()}{after}. " +
+            $"Results appear in {bot.Name}'s own chat. The user can change or turn it off under Bots → {bot.Name} → Routines.");
+    }
+
+    /// <summary>Fills in what starts the routine from the arguments; a message for the model when it can't be set up here.</summary>
+    private async Task<string?> SetUpTriggerAsync(Routine r, JsonObject args, Bot bot, AppSettings settings)
+    {
+        int Minutes(string key, int fallback, int min, int max) => (int)Math.Clamp(args.Num(key) ?? fallback, min, max);
+        string? Text(string key) => args.Str(key)?.Trim() is { Length: > 0 } v ? v : null;
+        async Task<string?> NeedsGoogle() => google is not null && await google.IsConnectedAsync() ? null
+            : "Google isn't connected, so this can't run. Ask the user to connect Google under Connections → Google first.";
+        string? NeedsOutlook(bool calendar)
+        {
+            if (outlook?.Problem() is { } problem) return problem;
+            if (outlook is null) return "Outlook (classic) isn't available here.";
+            if (!settings.OutlookMail.Enabled) return "Outlook on this PC is off. Ask the user to turn it on under Connections → Microsoft first.";
+            if (calendar && !settings.OutlookMail.Calendar) return "The Outlook calendar isn't indexed. Ask the user to turn on Include my calendar under Connections → Microsoft.";
+            return Services.Mail.OutlookPrivacy.Allows(settings, settings.ProviderFor(bot)) ? null
+                : $"{bot.Name} runs on a cloud model and Outlook content stays on local models, so it can't run this. Pick a bot on a local model, or give {bot.Name} one.";
+        }
+        static bool IsWebAddress(string? url) =>
+            Uri.TryCreate(url, UriKind.Absolute, out var u) && u.Scheme is "http" or "https";
+
+        switch (r.Trigger)
+        {
+            case TriggerKind.Schedule:
+                if (Parse(args) is not { } when) return
+                    "Give schedule: daily, weekdays or weekly with time (HH:mm, e.g. 09:00) — weekly also needs day (e.g. Sunday) — or every_minutes with every_minutes (at least 5).";
+                (r.Schedule, r.TimeOfDay, r.Day, r.IntervalMinutes) = when;
+                return null;
+            case TriggerKind.OutlookMail:
+                if (NeedsOutlook(calendar: false) is { } noMail) return noMail;
+                r.Url = Text("search") ?? "";
+                r.PollMinutes = Minutes("check_every_minutes", 15, 5, 1440);
+                return null;
+            case TriggerKind.OutlookCalendar:
+                if (NeedsOutlook(calendar: true) is { } noCalendar) return noCalendar;
+                r.LeadMinutes = Minutes("minutes_before", 15, 1, 1440);
+                r.PollMinutes = Minutes("check_every_minutes", 5, 1, 120);
+                return null;
+            case TriggerKind.Email:
+                if (await NeedsGoogle() is { } noGmail) return noGmail;
+                r.Url = Text("search") ?? "";
+                r.PollMinutes = Minutes("check_every_minutes", 15, 5, 1440);
+                return null;
+            case TriggerKind.Calendar:
+                if (await NeedsGoogle() is { } noGoogleCalendar) return noGoogleCalendar;
+                r.LeadMinutes = Minutes("minutes_before", 15, 1, 1440);
+                r.PollMinutes = Minutes("check_every_minutes", 5, 1, 120);
+                return null;
+            case TriggerKind.Feed or TriggerKind.PageChange:
+                if (!IsWebAddress(Text("url"))) return "Give url: the full web address (https://…) of the " + (r.Trigger == TriggerKind.Feed ? "feed." : "page.");
+                r.Url = Text("url")!;
+                r.PollMinutes = Minutes("check_every_minutes", r.Trigger == TriggerKind.Feed ? 30 : 60, 5, 1440);
+                return null;
+            case TriggerKind.Sheet:
+                if (await NeedsGoogle() is { } noSheets) return noSheets;
+                if (Text("url") is not { } sheet) return "Give url: the spreadsheet's URL, ID or name.";
+                r.Url = sheet;
+                r.SheetRange = Text("range") ?? "";
+                r.PollMinutes = Minutes("check_every_minutes", 15, 5, 1440);
+                return null;
+            case TriggerKind.Folder:
+                if (platform is not { CanUseComputer: true }) return platform?.ComputerProblem ?? "Watching folders works in the desktop app.";
+                if (Text("folder") is not { } folder || !Path.IsPathFullyQualified(folder) || !Directory.Exists(folder))
+                    return "Give folder: the full path of a folder that exists on this computer.";
+                r.FolderPath = folder;
+                r.FilePattern = Text("pattern") ?? "";
+                return null;
+            case TriggerKind.Webhook:
+                return platform is { SupportsWebhooks: true } ? null : "Webhooks aren't available here.";
+            default:
+                return "That trigger can't be set up from chat.";
+        }
     }
 
     /// <summary>The schedule from the arguments, or null when it's incomplete.</summary>

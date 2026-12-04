@@ -510,7 +510,7 @@ public sealed class ChannelHub : IDisposable
             {
                 // The lead's quick "on it" goes out at once; the answer follows when the team is done.
                 foreach (var ack in conv.Messages.Skip(firstNew).ToArray().Where(m => m.Ack && m.Content.Length > 0))
-                    if (sentEarly.Add(ack.Id)) await a.SendTextAsync(link.ChatId, ack.Content);
+                    if (!conv.HasOutlookContent && sentEarly.Add(ack.Id)) await a.SendTextAsync(link.ChatId, ack.Content);
                 if (DateTime.UtcNow - lastTyping > TimeSpan.FromSeconds(4))
                 {
                     lastTyping = DateTime.UtcNow;
@@ -523,6 +523,13 @@ public sealed class ChannelHub : IDisposable
         {
             _running.TryRemove(runKey, out _);
             _convToChat.TryRemove(conv.Id, out _);
+        }
+
+        // An answer built on Outlook mail or calendar stays in Hearth on this PC (Outlook on this PC → Only local models).
+        if (conv.HasOutlookContent && (await _settings.GetAsync()).OutlookMail.LocalModelsOnly)
+        {
+            await a.SendTextAsync(link.ChatId, OutlookKeptHere);
+            return;
         }
 
         // The work behind a team's answer stays in Hearth (it's folded under the answer there).
@@ -551,7 +558,11 @@ public sealed class ChannelHub : IDisposable
                     catch (Exception ex) { await a.SendTextAsync(link.ChatId, $"⚠ Couldn't send {f.Name}: {ex.Message}"); }
             // A voice note gets a spoken answer when the chat asked for that (/voice on).
             if (voiceNote && link.VoiceReplies && reply.Content.Length > 0)
-                try { if (await _spoken.SpeakAsync(reply.Content) is { } audio) await a.SendVoiceAsync(link.ChatId, audio.audio, audio.mime); }
+                try
+                {
+                    var speaker = reply.BotId is { } speakerId ? await _bots.GetAsync(speakerId) : null;
+                    if (await _spoken.SpeakAsync(reply.Content, default, speaker) is { } audio) await a.SendVoiceAsync(link.ChatId, audio.audio, audio.mime);
+                }
                 catch (Exception ex) { await a.SendTextAsync(link.ChatId, $"⚠ Couldn't read the reply aloud: {ex.Message}"); }
         }
         // What the answer taught Hearth (with Undo), and offers, once the learning after it is done.
@@ -878,6 +889,9 @@ public sealed class ChannelHub : IDisposable
         }
     }
 
+    private const string OutlookKeptHere =
+        "🔒 This answer uses your Outlook mail or calendar, so it stays in Hearth on your PC. Open Hearth to read it.";
+
     private async void OnRoutineFinished(string conversationId)
     {
         try
@@ -887,22 +901,23 @@ public sealed class ChannelHub : IDisposable
             var trigger = conv?.Messages.LastOrDefault(m => m.Role == ChatRole.User)?.RoutineName;
             if (conv is null || reply is null || trigger is null) return;
             var bot = await _bots.GetAsync(conv.BotIds.FirstOrDefault() ?? "");
+            var keepHere = conv.HasOutlookContent && (await _settings.GetAsync()).OutlookMail.LocalModelsOnly;
             // Each routine can keep its results in Hearth (Bots → bot → Routines → "Send results to chat apps").
             var routine = bot?.Routines.FirstOrDefault(r => r.Name == trigger);
             if (routine is { NotifyChannels: false }) return;
             var content = Sendable(reply.Content);
             // Nothing worth a message: empty, or only calls that never ran.
             if (reply.Error is null && content is null && reply.GeneratedImages.Count == 0) return;
-            if (routine is { Conversational: true } && reply.Error is null && content is not null)
+            if (routine is { Conversational: true } && reply.Error is null && content is not null && !keepHere)
             {
                 await CheckInAsync(bot!, content);
                 return;
             }
-            var text = $"⏰ {bot?.Emoji} {bot?.Name ?? "Hearth"} · {trigger}\n\n{(reply.Error is not null ? "⚠ " + reply.Error : content)}";
+            var text = $"⏰ {bot?.Emoji} {bot?.Name ?? "Hearth"} · {trigger}\n\n{(reply.Error is not null ? "⚠ " + reply.Error : keepHere ? OutlookKeptHere : content)}";
             foreach (var l in (await _store.GetAsync()).Links.Where(l => l.Wants(ChannelLink.Kind.Routine, DateTimeOffset.Now)))
             {
                 if (!_adapters[l.Channel].Running) continue;
-                foreach (var img in reply.GeneratedImages) await _adapters[l.Channel].SendImageAsync(l.ChatId, img, null);
+                if (!keepHere) foreach (var img in reply.GeneratedImages) await _adapters[l.Channel].SendImageAsync(l.ChatId, img, null);
                 await _adapters[l.Channel].SendTextAsync(l.ChatId, text);
             }
         }

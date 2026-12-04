@@ -61,9 +61,11 @@ The dot at the bottom of the sidebar turns green and shows the server's name onc
 
 Bots are AI teammates with their own role, abilities and memory.
 
-- **Add the starter team** adds five bots that already know how to work together: **Chief of Staff** (a coordinator
-  that hands work to the others), **Researcher**, **Engineer**, **Writer** and **Critic**.
-- Or click a single bot to add only that one (Planner and Comedian are also available here).
+- **Add the starter team** adds seven bots that already know how to work together: **Mai** (chief of staff, who hands
+  work to the others), **Rhea** (researcher), **Theo** (software engineer), **Mika** (writer), **Vera** (reviewer),
+  **Nora** (meeting note-taker; see [Notes and meetings](Notes-and-Meetings.md)) and **Iris** (email assistant; see
+  [Outlook on this PC](Google-Microsoft-and-Email.md#outlook-on-this-pc)).
+- Or click a single bot to add only that one (**Paige**, a planner, and **Jules**, a comedian, are also available here).
 - **Skip** if you'd rather just chat with plain Hearth for now. You can add bots any time from **Bots**.
 
 ### Step 3: Phone

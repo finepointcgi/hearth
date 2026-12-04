@@ -15,6 +15,7 @@
     <Sidebar />
     <div class="scrim" @onclick="CloseSidebar"></div>
     <main class="main">
+        <RecordingBar />
         @* A page that breaks shows its error here instead of taking the whole app (menus, sidebar) down with it. *@
         <ErrorBoundary @ref="_boundary">
             <ChildContent>@Body</ChildContent>

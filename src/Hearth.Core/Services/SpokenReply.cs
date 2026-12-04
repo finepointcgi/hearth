@@ -19,7 +19,7 @@ public sealed class SpokenReply(SpeechService speech, SettingsStore settingsStor
         !string.IsNullOrWhiteSpace((await settingsStore.GetAsync()).Voice.TtsUrl) || platform.CanRunProcesses && Find("say") is not null;
 
     /// <summary>The reply as audio (bytes, mime type), or null when there's no way to speak here.</summary>
-    public async Task<(byte[] audio, string mime)?> SpeakAsync(string markdown, CancellationToken ct = default)
+    public async Task<(byte[] audio, string mime)?> SpeakAsync(string markdown, CancellationToken ct = default, Bot? bot = null)
     {
         var text = SpeechService.ForSpeech(markdown).Trim();
         if (text.Length == 0) return null;
@@ -32,7 +32,7 @@ public sealed class SpokenReply(SpeechService speech, SettingsStore settingsStor
             string input;
             if (!string.IsNullOrWhiteSpace(s.Voice.TtsUrl))
             {
-                var (audio, mime) = await speech.SynthesizeAsync(s.Voice, text, ct);
+                var (audio, mime) = await speech.SynthesizeAsync(s.Voice.For(bot), text, ct); // the bot's own voice, if it has one
                 if (ffmpeg is null) return (audio, mime);
                 input = Path.Combine(dir, "in.mp3");
                 await File.WriteAllBytesAsync(input, audio, ct);

@@ -9,6 +9,8 @@
     <Nullable>enable</Nullable>
     <AssemblyName>Hearth</AssemblyName>
     <RootNamespace>Hearth.Desktop</RootNamespace>
+    <!-- The flame: Hearth.exe's icon in Explorer and the Start menu. -->
+    <ApplicationIcon>hearth.ico</ApplicationIcon>
   </PropertyGroup>
   <ItemGroup>
     <PackageReference Include="Photino.Blazor" Version="4.0.13" />
@@ -19,5 +21,7 @@
   </ItemGroup>
   <ItemGroup>
     <Content Update="wwwroot\**" CopyToOutputDirectory="PreserveNewest" />
+    <!-- The window and taskbar icon (.ico on Windows, .png on Linux and macOS). -->
+    <None Include="hearth.ico;hearth.png" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 </Project>

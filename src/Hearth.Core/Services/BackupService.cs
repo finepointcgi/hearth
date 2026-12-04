@@ -33,7 +33,9 @@ public sealed class NoRestarter : IAppRestarter
 public sealed class BackupService(IAppPaths paths, SettingsStore settingsStore) : IDisposable
 {
     public const string PendingRestore = "restore-pending.zip";
-    private static readonly string[] SkipDirs = ["models", "backups", "browser", "browser-profiles", "playwright", "claude-code"];
+    /// <summary>Downloads that can be fetched again (models, transcription tools) and caches.</summary>
+    // "outlook" is Hearth's copy of Outlook email: it can be rebuilt, and backups shouldn't spread copies of mail.
+    private static readonly string[] SkipDirs = ["models", "tools", "backups", "browser", "browser-profiles", "playwright", "claude-code", "outlook"];
     private Timer? _timer;
 
     public string DefaultFolder => Path.Combine(paths.DataDirectory, "backups");
@@ -105,7 +107,9 @@ public sealed class BackupService(IAppPaths paths, SettingsStore settingsStore) 
             var rel = Path.GetRelativePath(root, file).Replace('\\', '/');
             var top = rel.Split('/')[0];
             if (SkipDirs.Contains(top) || rel == PendingRestore || rel.EndsWith("-wal") || rel.EndsWith("-shm") || rel.EndsWith(".tmp")
-                || rel.EndsWith(".download") || rel.StartsWith("hearth-before-restore")) continue;
+                || rel.EndsWith(".download") || rel.StartsWith("hearth-before-restore")
+                // Meeting audio waiting for notes is large and short-lived; the saved notes and transcripts are kept.
+                || (top == "meetings" && rel.EndsWith(".wav", StringComparison.OrdinalIgnoreCase))) continue;
             try
             {
                 var entry = zip.CreateEntry(rel, CompressionLevel.Optimal);
@@ -176,7 +180,7 @@ public sealed class BackupService(IAppPaths paths, SettingsStore settingsStore) 
         foreach (var entry in Directory.EnumerateFileSystemEntries(dataDirectory))
         {
             var name = Path.GetFileName(entry);
-            if (name is PendingRestore || name.StartsWith("hearth-before-restore") || name is "backups" or "models") continue;
+            if (name is PendingRestore || name.StartsWith("hearth-before-restore") || name is "backups" or "models" or "tools") continue;
             var target = Path.Combine(aside, name);
             if (Directory.Exists(entry)) Directory.Move(entry, target); else File.Move(entry, target);
         }

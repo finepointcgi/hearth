@@ -61,6 +61,8 @@ public static class BotPictures
         ("job-planner", "Planning", """<path d="M8 2v4"/><path d="M16 2v4"/><rect width="18" height="18" x="3" y="4" rx="2"/><path d="M3 10h18"/><path d="m9 16 2 2 4-4"/>"""),
         ("job-support", "Support", """<path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"/>"""),
         ("job-entertainer", "Entertainment", """<circle cx="12" cy="12" r="10"/><path d="M8 14s1.5 2 4 2 4-2 4-2"/><line x1="9" x2="9.01" y1="9" y2="9"/><line x1="15" x2="15.01" y1="9" y2="9"/>"""),
+        ("job-notes", "Meeting notes", """<path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><line x1="12" x2="12" y1="19" y2="22"/>"""),
+        ("job-mail", "Email", """<rect width="20" height="16" x="2" y="4" rx="2"/><path d="m22 7-8.97 5.7a1.94 1.94 0 0 1-2.06 0L2 7"/>"""),
     ];
 
     /// <summary>Id of the avatar that shows the bot's initial.</summary>
@@ -264,9 +266,11 @@ public static class BotPictures
         ("job-engineer", ["engineer", "developer", "coder", "programmer", "software", "code"]),
         ("job-writer", ["writ", "editor", "author", "copy"]),
         ("job-critic", ["critic", "review", "skeptic", "devil"]),
+        ("job-mail", ["mail", "email", "inbox"]),
         ("job-planner", ["plan", "schedul", "organi", "assistant", "checklist"]),
         ("job-support", ["support", "help", "admin", "helpdesk"]),
         ("job-entertainer", ["comed", "joke", "funny", "entertain", "party"]),
+        ("job-notes", ["meeting", "note", "minutes", "scribe", "transcri"]),
     ];
 
     public static BotPicture? Find(string? id) => id is null ? null : All.FirstOrDefault(p => p.Id == id);

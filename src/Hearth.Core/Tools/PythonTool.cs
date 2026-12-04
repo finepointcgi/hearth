@@ -20,7 +20,7 @@ public sealed class PythonTool(CodeSandbox? sandbox = null, IBotComputer? comput
         "workspace are at /workspace and you can pip install packages.";
     public JsonObject Parameters => Schema.Object(("code", "string", "Complete Python 3 source code", true));
     public bool RequiresApproval => true;
-    public bool RequiresApprovalFor(ToolContext ctx) => !(sandbox?.Active(ctx.Settings) ?? false);
+    public bool RequiresApprovalFor(ToolContext ctx) => !(sandbox?.ActiveFor(ctx.Settings, ctx.Bot) ?? false);
 
     public static string? FindPython(string? configured)
     {
@@ -41,7 +41,7 @@ public sealed class PythonTool(CodeSandbox? sandbox = null, IBotComputer? comput
     {
         var code = args.Str("code");
         if (string.IsNullOrWhiteSpace(code)) return ToolResult.Error("code is required");
-        if (sandbox is not null && computer is not null && sandbox.Active(ctx.Settings))
+        if (sandbox is not null && computer is not null && sandbox.ActiveFor(ctx.Settings, ctx.Bot))
         {
             try
             {

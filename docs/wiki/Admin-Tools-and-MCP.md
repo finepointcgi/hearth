@@ -130,16 +130,16 @@ keeps the stored value.
 ### Engineering team (Workbench, Meridian and Keel)
 
 With any of the **Workbench**, **Meridian** or **Keel PLM** integrations added, **Bots › Add engineering team** adds one bot per app,
-plus the Chief of Staff to route questions that span them:
+plus Mai, the chief of staff, to route questions that span them:
 
 | Bot | App | Tools |
 | --- | --- | --- |
-| Program Manager | Workbench | `workbench_*`, memory, calculator |
-| Systems Architect | Meridian | `meridian_*`, memory |
-| Configuration Engineer | Keel PLM | `keel_*` only (no memory: Keel data is export-controlled) |
+| Priya (program manager) | Workbench | `workbench_*`, memory, calculator |
+| Ari (systems architect) | Meridian | `meridian_*`, memory |
+| Cole (configuration engineer) | Keel PLM | `keel_*` only (no memory: Keel data is export-controlled) |
 
 Each bot is limited to its own app's tools (`Selected` tools with a `server_*` prefix, so tools the server adds later are included).
-Ask the Chief of Staff a question like "what does ECN-000042 affect, and what will it cost?" and it hands the pieces to the right bot.
+Ask Mai a question like "what does ECN-000042 affect, and what will it cost?" and it hands the pieces to the right bot.
 
 **How the apps point at each other.** The bots follow a thread from one app to the next through shared ids:
 

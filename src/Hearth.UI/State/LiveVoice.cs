@@ -6,6 +6,9 @@ namespace Hearth.UI.State;
 
 public enum LivePhase { Off, Listening, Thinking, Speaking }
 
+/// <summary>One part of a spoken answer, said in <see cref="Bot"/>'s voice (null: Settings → Voice).</summary>
+public sealed record LiveReply(string Text, Bot? Bot);
+
 /// <summary>
 /// Hands-free conversation: listen for one spoken turn, hand it to the chat, read the reply aloud, listen again.
 /// Uses the speech-to-text server when one is set (recording with silence detection), otherwise browser recognition.
@@ -30,7 +33,7 @@ public sealed class LiveVoice(IJSRuntime js, SpeechService speech) : IAsyncDispo
     /// <summary>
     /// Runs the loop until <see cref="StopAsync"/>. <paramref name="respond"/> sends the text and returns the reply to speak.
     /// </summary>
-    public async Task RunAsync(AppSettings settings, Func<string, Task<string?>> respond)
+    public async Task RunAsync(AppSettings settings, Func<string, Task<IReadOnlyList<LiveReply>?>> respond)
     {
         if (_cts is not null) return;
         using var cts = _cts = new CancellationTokenSource();
@@ -71,11 +74,15 @@ public sealed class LiveVoice(IJSRuntime js, SpeechService speech) : IAsyncDispo
                 emptyTurns = 0;
                 Heard = text;
                 Set(LivePhase.Thinking);
-                var reply = await respond(text);
+                var replies = await respond(text);
                 if (cts.IsCancellationRequested) break;
-                var spoken = reply is null ? "" : SpeechService.ForSpeech(reply);
-                if (spoken.Length == 0) continue;
-                await SpeakAsync(settings, spoken, cts.Token);
+                // Each bot says its part in its own voice; talking over one skips the rest of the turn.
+                foreach (var reply in replies ?? [])
+                {
+                    var spoken = SpeechService.ForSpeech(reply.Text);
+                    if (spoken.Length == 0) continue;
+                    if (!await SpeakAsync(settings, spoken, reply.Bot, cts.Token) || cts.IsCancellationRequested) break;
+                }
             }
         }
         catch (OperationCanceledException) { }
@@ -89,22 +96,29 @@ public sealed class LiveVoice(IJSRuntime js, SpeechService speech) : IAsyncDispo
         }
     }
 
-    private async Task SpeakAsync(AppSettings settings, string spoken, CancellationToken ct)
+    /// <summary>Says it in <paramref name="bot"/>'s voice. False when the user talked over it.</summary>
+    private async Task<bool> SpeakAsync(AppSettings settings, string spoken, Bot? bot, CancellationToken ct)
     {
         Set(LivePhase.Speaking);
-        if (!string.IsNullOrWhiteSpace(settings.Voice.TtsUrl))
+        var voice = settings.Voice.For(bot);
+        if (!string.IsNullOrWhiteSpace(voice.TtsUrl))
         {
-            var (audio, mime) = await speech.SynthesizeAsync(settings.Voice, spoken, ct);
-            await js.InvokeVoidAsync("hearth.live.play", ct, Convert.ToBase64String(audio), mime);
+            try
+            {
+                var (audio, mime) = await speech.SynthesizeAsync(voice, spoken, ct);
+                return await js.InvokeAsync<bool>("hearth.live.play", ct, Convert.ToBase64String(audio), mime);
+            }
+            // The server can't be reached (Docker Desktop isn't running, say): the device's voice rather than silence.
+            catch (HttpRequestException) when (!ct.IsCancellationRequested) { }
         }
-        else await js.InvokeVoidAsync("hearth.live.speak", ct, spoken, settings.Voice.Language);
+        return await js.InvokeAsync<bool>("hearth.live.speak", ct, spoken, voice.Language, voice.SystemVoice);
     }
 
     /// <summary>Says something while the reply is still being worked on (the lead's "on it"), then goes back to thinking.</summary>
-    public async Task SayMeanwhileAsync(AppSettings settings, string text)
+    public async Task SayMeanwhileAsync(AppSettings settings, string text, Bot? bot = null)
     {
         if (_cts is not { } cts || SpeechService.ForSpeech(text) is not { Length: > 0 } spoken) return;
-        try { await SpeakAsync(settings, spoken, cts.Token); }
+        try { await SpeakAsync(settings, spoken, bot, cts.Token); }
         catch (Exception ex) when (ex is OperationCanceledException or JSDisconnectedException) { }
         if (_cts is not null) Set(LivePhase.Thinking);
     }

@@ -24,7 +24,8 @@ public sealed class OutgoingWebhook
 /// milestone, a bot follows up, or something goes wrong: a JSON POST with the event, a title and the text.
 /// </summary>
 public sealed class EventWebhooks(SettingsStore settingsStore, IHttpClientFactory http, ApprovalCenter approvals, HeartbeatRunner heartbeat,
-    TaskRunner tasks, RoutineRunner routines, FollowUpRunner followUps, ActivityLog activity, BotStore bots)
+    TaskRunner tasks, RoutineRunner routines, FollowUpRunner followUps, ActivityLog activity, BotStore bots,
+    ConversationStore? conversations = null)
 {
     public static readonly (string key, string label)[] Events =
     [
@@ -72,6 +73,13 @@ public sealed class EventWebhooks(SettingsStore settingsStore, IHttpClientFactor
             var settings = await settingsStore.GetAsync();
             var hooks = settings.Webhooks.Where(h => h.Enabled && !string.IsNullOrWhiteSpace(h.Url) && (h.Events.Count == 0 || h.Events.Contains(ev))).ToList();
             if (hooks.Count == 0) return;
+            // A chat with Outlook content: nothing from it leaves Hearth, text or task titles.
+            if (conversationId is not null && settings.OutlookMail.LocalModelsOnly && conversations is not null
+                && (await conversations.GetAsync(conversationId))?.HasOutlookContent == true)
+            {
+                title = Events.FirstOrDefault(e => e.key == ev).label ?? title;
+                text = "Open Hearth to see it.";
+            }
             var open = settings.Notifications.OpenUrl?.TrimEnd('/');
             var payload = new Dictionary<string, object?>
             {

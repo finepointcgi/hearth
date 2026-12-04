@@ -1,0 +1,101 @@
+@using Hearth.Core.Services.Meetings
+@implements IDisposable
+@inject MeetingStore Store
+@inject MeetingRecorder Recorder
+@inject NavigationManager Nav
+
+@* The side panel for Meetings: record, search, and every meeting with notes (newest first). *@
+@if (Recorder.Recording is { } r)
+{
+    <a class="new-chat rec-now" href="meetings" @onclick="OnPick"><span class="rec-dot" aria-hidden="true"></span> <span class="ellipsis">Recording “@r.Title”</span></a>
+}
+else if (_canRecord)
+{
+    <button class="new-chat" @onclick="Record" disabled="@_busy"><Icon Name="mic" /> Record a meeting</button>
+}
+<label class="search-box"><Icon Name="search" Size="16" /><MudTextField Variant="Variant.Text" Underline="false" Placeholder="Search meetings" @bind-Value="_filter" Immediate="true" aria-label="Search meetings" /></label>
+<nav class="side-nav" aria-label="Meetings">
+    <a class="@(Here("meetings") ? "active" : "")" href="meetings" @onclick="OnPick"><Icon Name="layout-dashboard" /> Overview
+        @if (_pending > 0) { <span class="count-badge" title="Recordings waiting for notes">@_pending</span> }</a>
+    @if (Recorder.Working is { } step)
+    {
+        <div class="muted pad small">Writing notes: @step…</div>
+    }
+    @{ var shown = string.IsNullOrWhiteSpace(_filter) ? _meetings.Select(m => (m, (string?)null)).ToList()
+                   : MeetingStore.Search(_meetings, _filter).Select(h => (h.meeting, (string?)h.snippet)).ToList(); }
+    @foreach (var group in shown.GroupBy(x => Group(x.Item1.StartedAt)))
+    {
+        <div class="conv-group">@group.Key</div>
+        @foreach (var (m, snippet) in group)
+        {
+            <a class="@(Here($"meetings/{m.Id}") ? "active" : "")" href="meetings/@m.Id" @onclick="OnPick">
+                <Icon Name="file-text" />
+                <span class="grow-text">@m.Title<small>@(snippet ?? $"{m.StartedAt:ddd MMM d, h:mm tt} · {MeetingNotes.Duration(m.Length)}")</small></span>
+            </a>
+        }
+    }
+    @if (_meetings.Count == 0)
+    {
+        <div class="muted pad small">No meetings yet. Record one, or ask your note-taker to "record this meeting".</div>
+    }
+    else if (shown.Count == 0)
+    {
+        <div class="muted pad small">No meeting mentions “@_filter.Trim()”.</div>
+    }
+</nav>
+
+@code {
+    /// <summary>Called when a link is picked (closes the side panel on phones).</summary>
+    [Parameter] public EventCallback OnPick { get; set; }
+
+    private List<SavedMeeting> _meetings = [];
+    private int _pending;
+    private string _filter = "";
+    private bool _canRecord, _busy;
+
+    protected override async Task OnInitializedAsync()
+    {
+        _canRecord = Recorder.Problem() is null;
+        Store.Changed += OnChanged;
+        Recorder.Changed += OnChanged;
+        await LoadAsync();
+    }
+
+    private async Task LoadAsync()
+    {
+        _meetings = await Store.ListAsync();
+        _pending = (await Recorder.PendingAsync()).Count;
+    }
+
+    private async void OnChanged()
+    {
+        try { await LoadAsync(); await InvokeAsync(StateHasChanged); }
+        catch (ObjectDisposedException) { }
+    }
+
+    private static string Group(DateTimeOffset at)
+    {
+        var day = at.LocalDateTime.Date;
+        var today = DateTime.Today;
+        return day == today ? "Today" : day == today.AddDays(-1) ? "Yesterday"
+            : day > today.AddDays(-7) ? "This week" : day.Year == today.Year ? day.ToString("MMMM") : day.ToString("MMMM yyyy");
+    }
+
+    private bool Here(string path) => Nav.ToBaseRelativePath(Nav.Uri).Split('?', '#')[0].TrimEnd('/') == path;
+
+    private async Task Record()
+    {
+        _busy = true;
+        try { await Recorder.StartAsync(null); }
+        catch (InvalidOperationException) { } // the Meetings page says what's missing
+        finally { _busy = false; }
+        Nav.NavigateTo("meetings");
+        await OnPick.InvokeAsync();
+    }
+
+    public void Dispose()
+    {
+        Store.Changed -= OnChanged;
+        Recorder.Changed -= OnChanged;
+    }
+}

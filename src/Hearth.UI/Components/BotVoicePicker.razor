@@ -1,0 +1,85 @@
+@* A bot's own read-aloud voice: one of the TTS server's voices (Kokoro) or, without a server, one of this device's. *@
+@inject AppState State
+@inject SpeechService Speech
+@inject ISpeechOutput SpeechOut
+@inject IJSRuntime JS
+
+<div class="row">
+    <MudSelect T="string" Class="grow" Variant="Variant.Outlined" Margin="Margin.Dense" Dense="true" Label="Voice"
+               Value="@Current" ValueChanged="Pick" Disabled="@(_choices is null)">
+        <MudSelectItem Value="@("")">Same as Settings (@DefaultName)</MudSelectItem>
+        @if (Current.Length > 0 && _choices?.Any(c => c.Id == Current) != true)
+        {
+            <MudSelectItem Value="@Current">@Current (not available here: uses Settings)</MudSelectItem>
+        }
+        @foreach (var c in _choices ?? [])
+        {
+            <MudSelectItem Value="@c.Id">@c.Label</MudSelectItem>
+        }
+    </MudSelect>
+    <MudButton Variant="Variant.Text" Color="Color.Primary" OnClick="Test" Disabled="@_testing">🔊 Test</MudButton>
+</div>
+<span class="muted small">@(_note ?? (Server ? "From the text-to-speech server in Settings → Voice." : "From this device's voices; with a text-to-speech server in Settings → Voice (such as Natural voices), its voices are listed instead."))</span>
+@if (_error is not null) { <MudAlert Severity="Severity.Error" Variant="Variant.Text" Dense="true" Class="hearth-alert error-box">@_error</MudAlert> }
+
+@code {
+    /// <summary>The bot being edited; its <see cref="Bot.TtsVoice"/> or <see cref="Bot.SystemVoice"/> is set here.</summary>
+    [Parameter, EditorRequired] public Bot Bot { get; set; } = default!;
+
+    private sealed record Choice(string Id, string Label);
+    private List<Choice>? _choices;
+    private string? _note, _error;
+    private bool _testing;
+
+    private bool Server => !string.IsNullOrWhiteSpace(State.Settings.Voice.TtsUrl);
+    private string Current => (Server ? Bot.TtsVoice : Bot.SystemVoice) ?? "";
+    private string DefaultName => Server ? NaturalVoices.Describe(State.Settings.Voice.TtsVoice)
+        : State.Settings.Voice.SystemVoice ?? "the device's default voice";
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!firstRender) return;
+        try
+        {
+            if (Server)
+            {
+                var ids = await Speech.VoicesAsync(State.Settings.Voice, CancellationToken.None);
+                if (ids is null) _note = "This server doesn't list its voices.";
+                // Your language's voices first (American English for en-US, British for en-GB…), then the rest.
+                var first = State.Settings.Voice.Language.Equals("en-GB", StringComparison.OrdinalIgnoreCase) ? 'b' : 'a';
+                _choices = (ids ?? []).OrderBy(id => id.Length > 0 && id[0] == first ? 0 : 1).ThenBy(id => id)
+                    .Select(id => new Choice(id, NaturalVoices.Describe(id))).ToList();
+            }
+            else
+            {
+                var lang = State.Settings.Voice.Language;
+                _choices = (await BrowserSpeechOutput.VoicesAsync(JS))
+                    .OrderBy(v => v.Lang.Replace('_', '-').Equals(lang, StringComparison.OrdinalIgnoreCase) ? 0 : 1)
+                    .ThenBy(v => v.Local ? 0 : 1).ThenBy(v => v.Name)
+                    .Select(v => new Choice(v.Name, v.Name + (v.Local ? "" : " · online"))).ToList();
+                if (_choices.Count == 0) _note = "This device has no voices to choose from.";
+            }
+        }
+        catch (Exception ex) when (ex is InvalidOperationException or JSException)
+        {
+            _choices = [];
+            _note = ex.Message;
+        }
+        StateHasChanged();
+    }
+
+    private void Pick(string? value)
+    {
+        var v = string.IsNullOrEmpty(value) ? null : value;
+        if (Server) Bot.TtsVoice = v; else Bot.SystemVoice = v;
+    }
+
+    private async Task Test()
+    {
+        _error = null;
+        _testing = true;
+        try { await SpeechOut.SpeakAsync(State.Settings, $"Hi, I'm {(string.IsNullOrWhiteSpace(Bot.Name) ? "your new bot" : Bot.Name)}. This is how I sound.", Bot); }
+        catch (Exception ex) { _error = ex.Message; }
+        finally { _testing = false; }
+    }
+}

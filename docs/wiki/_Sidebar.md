@@ -12,6 +12,7 @@
 - [Skills](Skills.md)
 - [Memory and teaching](Memory-and-Teaching.md)
 - [Documents and files](Documents-and-Files.md)
+- [Notes and meetings](Notes-and-Meetings.md)
 - [Voice and images](Voice-and-Images.md)
 - [Daily](Daily.md)
 - [Phone and notifications](Phone-and-Notifications.md)
