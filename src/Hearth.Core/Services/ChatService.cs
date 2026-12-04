@@ -40,6 +40,8 @@ public sealed class ChatService(
     /// <summary>Entry point from the chat UI: replies to the last user message in any kind of conversation.</summary>
     public async Task GenerateAsync(Conversation conv, SendOptions opts, Func<Task> onUpdate, CancellationToken ct)
     {
+        // A chat with Outlook content stays on local models: planning, routing, titles and topics included.
+        using var outlookPrivacy = Services.Mail.OutlookPrivacy.Enter(await settingsStore.GetAsync(), conv);
         try
         {
             var planBefore = PlanKey(conv);
@@ -117,7 +119,7 @@ public sealed class ChatService(
         if (lastUser is { FromBotId: null }) await JoinMentionedBotsAsync(conv, lastUser.Content, null, onUpdate);
         if (conv.BotIds.Count == 0 && await DefaultBotForAsync(conv, lastUser) is { } lead)
         {
-            // New chats go to the default bot (the Chief of Staff unless chosen otherwise), which runs the team.
+            // New chats go to the default bot (the coordinator, Mai, unless chosen otherwise), which runs the team.
             conv.BotIds.Add(lead.Id);
             await store.SaveAsync(conv);
         }
@@ -339,7 +341,8 @@ public sealed class ChatService(
         if (mode == "one") assign = assign.Take(1).ToList();
         assign = assign.Take(Math.Max(1, settings.MaxSpecialists)).ToList();
         var review = settings.Review && o["review"]?.GetValueKind() == System.Text.Json.JsonValueKind.True;
-        // The reviewer: a bot whose job is reviewing (the Critic) that isn't already doing the work.
+        // The reviewer: a bot whose job is reviewing (Vera, or a "Critic" from before the bots had people's names) that
+        // isn't already doing the work.
         var reviewer = team.FirstOrDefault(b => assign.All(x => x.Item1.Id != b.Id)
             && (b.Title.Contains("review", StringComparison.OrdinalIgnoreCase) || b.Name.Equals("Critic", StringComparison.OrdinalIgnoreCase)));
         return new TeamPlan(assign, review && reviewer is not null, reviewer);
@@ -496,6 +499,8 @@ public sealed class ChatService(
         string? untrustedInput = null, bool learn = true, string? extraInstruction = null, TeamPart? team = null, int? roundLimit = null)
     {
         var settings = await settingsStore.GetAsync();
+        // Outlook content stays on local models (and a bot asked by one holding it gets the same rule).
+        using var outlookPrivacy = Services.Mail.OutlookPrivacy.Enter(settings, conv);
         // The work behind earlier team answers stays out: the answers carry it. This turn's work is kept.
         var lastUserIndex = conv.Messages.FindLastIndex(m => m.Role == ChatRole.User);
         var history = conv.Messages.Where((m, i) => !m.Behind || i > lastUserIndex).ToList();
@@ -552,13 +557,18 @@ public sealed class ChatService(
                 {
                     BotToolMode.None => [],
                     BotToolMode.Selected => available.Where(t => bot.AllowsSelected(t.Name)).ToList(),
-                    _ => available.Where(t => bot.Abilities.Allows(t.Name, bot.Memory)).ToList(),
+                    // Obsidian goes by vault: a bot without the ability still gets the team vault when it's shared with everyone.
+                    _ => available.Where(t => Obsidian.ObsidianVaults.IsObsidianTool(t.Name)
+                        ? Obsidian.ObsidianVaults.Allows(bot, settings)
+                        : bot.Abilities.Allows(t.Name, bot.Memory)).ToList(),
                 };
                 var others = allBots.Where(b => b.Id != bot.Id).ToList();
                 if (opts.UseTools && others.Count > 0 && depth < MaxBotCallDepth && bot.ToolMode != BotToolMode.None
                     && bot.Abilities.MessageBots)
                     available.Add(new MessageBotTool(this, bot, others, opts with { DeepSearch = false }));
             }
+            // Plain chats get the team vault only when it's shared with everyone.
+            else available.RemoveAll(t => Obsidian.ObsidianVaults.IsObsidianTool(t.Name) && !Obsidian.ObsidianVaults.Allows(null, settings));
             // Helpers: the replying bot (or Hearth) can split work across temporary helper agents. Not for helpers themselves.
             if (opts.UseTools && depth == 0 && settings.Tools.MaxHelpers > 0 && bot?.ToolMode != BotToolMode.None)
                 available.Add(new DelegateTool(this, bot, opts with { DeepSearch = false }));
@@ -668,7 +678,7 @@ public sealed class ChatService(
 
             var ctx = new ToolContext
             {
-                Conversation = conv, Reply = reply, Settings = settings, Client = client, Model = model,
+                Conversation = conv, Reply = reply, Settings = settings, Client = client, Model = model, Server = server,
                 Bot = bot, Depth = depth, Unattended = unattended, TaintedBy = untrustedInput, Tools = byName, Code = codeSession,
             };
             var definitions = liveDefinitions = offered.Select(t => new ToolDefinition(t.Name, t.Description, t.Parameters)).ToList();
@@ -936,6 +946,9 @@ public sealed class ChatService(
                 reply.ToolCalls.Count, checkRan, reply.Checked is not null, reply.Error is not null));
         }
 
+        // Nothing is learned automatically from a chat with Outlook content: memories, people notes and skills reach
+        // every bot and model.
+        if (conv.HasOutlookContent && settings.OutlookMail.LocalModelsOnly) learn = false;
         // Helpers count too: delegated bots often do the real multi-step work.
         var reflect = learn && reply.Error is null && reply.Content.Length > 0 && settings.SkillLearning.Enabled
                       && lastUser.RoutineName != "Heartbeat" // routine check-ins aren't methods worth keeping
@@ -1133,7 +1146,9 @@ public sealed class ChatService(
         if (tools.ContainsKey(UpdatePlanTool.ToolName) && !unattended)
             sb.Append(" For a task with 3 or more distinct steps, show your plan first with update_plan and tick steps off as you go.");
         if (tools.ContainsKey("add_routine") && !unattended)
-            sb.Append(" When the user wants something done regularly (weekly, every morning), set it up with add_routine on the bot that does it.");
+            sb.Append(" When the user wants something done regularly (weekly, every morning) or every time something happens (new " +
+                "mail from someone, before each meeting, a page or feed changes, a file arrives), set it up with add_routine on " +
+                "the bot that does it, with the matching trigger; don't just promise to remember.");
         return sb.ToString();
     }
 
@@ -1492,7 +1507,7 @@ public sealed class ChatService(
     /// <summary>Tools whose results are evidence an answer should match: web, documents, email, files.</summary>
     private static bool ReadsSources(string tool) =>
         tool is "web_search" or "fetch_url" or "search_documents" or "read_linked_file" or "read_file" or "message_bot"
-        || tool.StartsWith("browser_") || tool is "drive_read" or "onedrive_read" or "excel_read" or "sheets_read" or "gmail_read" or "outlook_read";
+        || tool.StartsWith("browser_") || tool is "drive_read" or "onedrive_read" or "excel_read" or "sheets_read" or "gmail_read" or "outlook_read" or "mailbox_read";
 
     private const string CheckPrompt =
         "[Hearth] Before this goes to the user, fact-check your answer above against the tool results in this conversation. " +
@@ -1578,7 +1593,7 @@ public sealed class ChatService(
     }
 
     /// <summary>Tools that can be set to "always allow" (placing phone calls always asks).</summary>
-    public static bool AlwaysAllowable(string tool) => tool is not "call_phone";
+    public static bool AlwaysAllowable(string tool) => tool is not ("call_phone" or "mailbox_draft");
 
     /// <summary>Short, readable summary of a tool call for the action history.</summary>
     private static string Audit(ToolCall tc)
@@ -2096,6 +2111,7 @@ public sealed class ChatService(
     {
         lock (_titling) if (!_titling.Add(conv.Id)) return null;
         using var usageScope = UsageScope.Begin("Titles", null, conv.Id);
+        using var outlookPrivacy = Services.Mail.OutlookPrivacy.Enter(await settingsStore.GetAsync(), conv);
         try
         {
             var settings = await settingsStore.GetAsync();
@@ -2121,6 +2137,7 @@ public sealed class ChatService(
     {
         lock (_topicking) if (!_topicking.Add(conv.Id)) return null;
         using var usageScope = UsageScope.Begin("Titles", null, conv.Id);
+        using var outlookPrivacy = Services.Mail.OutlookPrivacy.Enter(await settingsStore.GetAsync(), conv);
         try
         {
             var settings = await settingsStore.GetAsync();

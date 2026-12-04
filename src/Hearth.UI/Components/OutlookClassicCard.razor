@@ -1,0 +1,217 @@
+@using Hearth.Core.Services.Mail
+@implements IDisposable
+@inject SettingsStore SettingsStore
+@inject OutlookMailIndex Index
+@inject AppState State
+
+<MudPaper Class="card notes-card" Elevation="0">
+    <div class="row">
+        <span class="conn-logo">📨</span>
+        <span class="grow">
+            <b>Outlook on this PC</b><br />
+            <span class="muted small">
+                Email and calendar from Outlook (classic) on this computer, copied into a private index here so bots can search
+                and read them, even while Outlook is closed. No sign-in or app registration needed. Read-only: bots can't send,
+                move, delete or schedule anything in Outlook.
+            </span>
+        </span>
+        @if (_status is { Messages: > 0 } st) { <span class="ok-text">● @st.Messages.ToString("N0") emails</span> }
+    </div>
+
+    @if (Index.Problem() is { } problem)
+    {
+        <span class="muted small">⚠ @problem</span>
+    }
+    else
+    {
+        <MudSwitch T="bool" Color="Color.Primary" @bind-Value="_o.Enabled" Class="check"><span><b>Index my Outlook email</b></span></MudSwitch>
+        @if (_o.Enabled)
+        {
+            <div class="seg" role="radiogroup" aria-label="Which folders to index">
+                <button class="@(_o.Folders == OutlookMailScope.InboxAndSent ? "on" : "")" role="radio" aria-checked="@(_o.Folders == OutlookMailScope.InboxAndSent)"
+                        @onclick="() => _o.Folders = OutlookMailScope.InboxAndSent">
+                    <b>Inbox and Sent Items</b><span class="muted small">Including folders inside the Inbox</span>
+                </button>
+                <button class="@(_o.Folders == OutlookMailScope.AllMail ? "on" : "")" role="radio" aria-checked="@(_o.Folders == OutlookMailScope.AllMail)"
+                        @onclick="() => _o.Folders = OutlookMailScope.AllMail">
+                    <b>All mail folders</b><span class="muted small">Your whole mailbox, except Deleted Items, Junk, Drafts and Outbox</span>
+                </button>
+            </div>
+            <div class="row">
+                <MudSelect T="int" Label="How far back" Variant="Variant.Outlined" Margin="Margin.Dense" Dense="true" @bind-Value="_o.Days" Style="min-width:10rem">
+                    @foreach (var (days, label) in DayChoices())
+                    {
+                        <MudSelectItem T="int" Value="@days">@label</MudSelectItem>
+                    }
+                </MudSelect>
+                <MudSelect T="int" Label="Look for new mail" Variant="Variant.Outlined" Margin="Margin.Dense" Dense="true" @bind-Value="_o.EveryMinutes" Style="min-width:14rem">
+                    <MudSelectItem T="int" Value="5">Every 5 minutes</MudSelectItem>
+                    <MudSelectItem T="int" Value="15">Every 15 minutes</MudSelectItem>
+                    <MudSelectItem T="int" Value="30">Every 30 minutes</MudSelectItem>
+                    <MudSelectItem T="int" Value="60">Every hour</MudSelectItem>
+                    <MudSelectItem T="int" Value="0">Only when I click Index now</MudSelectItem>
+                </MudSelect>
+            </div>
+            <MudSwitch T="bool" Color="Color.Primary" @bind-Value="_o.Calendar" Class="check">
+                <span>
+                    <b>Include my calendar</b>
+                    <span class="muted small">@OutlookMailIndex.CalendarDaysBack days back to @OutlookMailIndex.CalendarDaysAhead days ahead, so bots can
+                    see your schedule, find free time and prep meetings. Join links and passcodes aren't kept.</span>
+                </span>
+            </MudSwitch>
+            <MudSwitch T="bool" Color="Color.Primary" @bind-Value="_o.LocalModelsOnly" Class="check">
+                <span>
+                    <b>Only local models</b>
+                    <span class="muted small">Mail and calendar, and chats that use them, go only to models on this computer or your
+                    network: cloud backup servers are skipped, and nothing from those chats goes to chat apps, notifications or
+                    webhooks. Turn off only if your organization approves your cloud model for this mail.</span>
+                </span>
+            </MudSwitch>
+            <MudTextField Variant="Variant.Outlined" Margin="Margin.Dense" Label="Leave out messages marked" @bind-Value="_markings"
+                          Placeholder="@string.Join(", ", OutlookMailSettings.DefaultSkipMarkings)"
+                          HelperText="Comma-separated. A message with any of these as a whole word in its subject, text, attachment names or sensitivity label is never copied into Hearth." />
+            <MudAlert Severity="Severity.Info" Variant="Variant.Text" Dense="true" Class="hearth-alert">
+                The index stays on this computer, isn't included in backups, and can be deleted here at any time. When a bot reads
+                an email or event, its text goes to that bot's model, so use a model your organization approves for the mail it can see.
+                Encrypted and rights-protected messages are indexed by subject and sender only.
+            </MudAlert>
+            <span class="small">@StatusLine()</span>
+            @if (_status?.Error is { } error && !Index.Syncing) { <span class="tiny-error">@error</span> }
+            @if (_saved.Calendar && _status?.CalendarError is { } calendarError && !Index.Syncing) { <span class="tiny-error">@calendarError</span> }
+            <span class="muted small">@WhoHasAccess()</span>
+        }
+        @if (_confirmDelete)
+        {
+            <div class="row">
+                <span class="grow small">Delete Hearth's copy of @(_status?.Messages.ToString("N0") ?? "0") emails? Outlook isn't affected.</span>
+                <MudButton Variant="Variant.Text" OnClick="() => _confirmDelete = false">Cancel</MudButton>
+                <MudButton Variant="Variant.Filled" Color="Color.Error" OnClick="DeleteIndex">Delete</MudButton>
+            </div>
+        }
+        <div class="row">
+            @if (_status is { Messages: > 0 } && !_confirmDelete)
+            {
+                <MudButton Variant="Variant.Text" Color="Color.Error" OnClick="() => _confirmDelete = true" Disabled="Index.Syncing">Delete index</MudButton>
+            }
+            <span class="grow">@if (_message is not null) { <span class="muted small">@_message</span> }</span>
+            @if (_saved.Enabled)
+            {
+                <MudButton Variant="Variant.Outlined" Color="Color.Primary" OnClick="IndexNow" Disabled="Index.Syncing">Index now</MudButton>
+            }
+            <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="Save">Save</MudButton>
+        </div>
+    }
+</MudPaper>
+
+@code {
+    private OutlookMailSettings _o = new();
+    private OutlookMailSettings _saved = new();
+    private string _markings = "";
+    private MailIndexStatus? _status;
+    private string? _message;
+    private bool _confirmDelete;
+
+    protected override async Task OnInitializedAsync()
+    {
+        Load((await SettingsStore.GetAsync()).OutlookMail);
+        Index.Changed += OnIndexChanged;
+        State.Changed += OnStateChanged; // bots switched on elsewhere
+        await RefreshStatusAsync();
+    }
+
+    private void Load(OutlookMailSettings s)
+    {
+        _saved = s;
+        _o = System.Text.Json.JsonSerializer.Deserialize<OutlookMailSettings>(System.Text.Json.JsonSerializer.Serialize(s))!;
+        _markings = string.Join(", ", s.SkipMarkings);
+    }
+
+    private IEnumerable<(int days, string label)> DayChoices()
+    {
+        (int, string)[] choices = [(30, "30 days"), (90, "3 months"), (180, "6 months"), (365, "1 year"), (730, "2 years"), (1825, "5 years")];
+        return choices.Any(c => c.Item1 == _o.Days) ? choices : [.. choices, (_o.Days, $"{_o.Days} days")];
+    }
+
+    private string StatusLine()
+    {
+        if (Index.Progress is { } p) return "⏳ " + p;
+        if (_status is not { } s || (s.Messages == 0 && s.LastSync is null))
+            return _saved.Enabled
+                ? Index.OutlookOpen ? "Nothing indexed yet. Click Index now." : "Nothing indexed yet. Open Outlook (classic); Hearth starts indexing within a minute."
+                : "Save to start indexing.";
+        var parts = new List<string> { $"{s.Messages:N0} emails" + (s.Oldest is { } o ? $" since {o:MMM d, yyyy}" : "") };
+        if (_saved.Calendar && s.CalendarSync is not null) parts.Add($"{s.Events:N0} calendar events");
+        if (s.LastSync is { } t) parts.Add($"last checked {(t.Date == DateTime.Today ? t.ToString("h:mm tt") : t.ToString("MMM d, h:mm tt"))}");
+        if (s.LeftOut > 0) parts.Add($"{s.LeftOut:N0} left out (marked)");
+        if (!Index.OutlookOpen) parts.Add("Outlook is closed, so new mail waits until it's open");
+        return string.Join(" · ", parts);
+    }
+
+    private string WhoHasAccess()
+    {
+        var bots = State.Bots.Where(b => b.Abilities.OutlookClassic).Select(b => b.Name).ToList();
+        return bots.Count == 0
+            ? "No bot can use it yet: switch on Outlook on this PC in a bot's Abilities. Chats without a bot can always use it."
+            : $"Can use it: {string.Join(", ", bots)}, and chats without a bot.";
+    }
+
+    private async Task Save()
+    {
+        var s = await SettingsStore.GetAsync();
+        var wasEnabled = s.OutlookMail.Enabled;
+        _o.SkipMarkings = _markings.Split([',', ';', '\n'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+            .Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+        _o.Days = Math.Clamp(_o.Days, 1, 3650);
+        _o.EveryMinutes = Math.Clamp(_o.EveryMinutes, 0, 1440);
+        s.OutlookMail = _o;
+        await SettingsStore.SaveAsync(s);
+        Load(s.OutlookMail);
+        if (!_o.Enabled)
+        {
+            _message = wasEnabled && _status is { Messages: > 0 }
+                ? "Off. Bots can't search your Outlook email or calendar. Hearth's copy stays until you delete it."
+                : "Saved.";
+            return;
+        }
+        _message = "Saved.";
+        if (Index.OutlookOpen) await IndexNow(); // pick up the new folders, window or markings now
+    }
+
+    private async Task IndexNow()
+    {
+        _message = null;
+        var task = Index.SyncAsync(manual: true);
+        await InvokeAsync(StateHasChanged);
+        var error = await task;
+        _message = error ?? "Up to date.";
+        await RefreshStatusAsync();
+    }
+
+    private async Task DeleteIndex()
+    {
+        _confirmDelete = false;
+        await Index.ClearAsync();
+        _message = "Deleted. " + (_saved.Enabled ? "Turn off indexing too, or Hearth copies your mail again on its next check." : "");
+        await RefreshStatusAsync();
+    }
+
+    private async Task RefreshStatusAsync()
+    {
+        try { _status = await Index.StatusAsync(); }
+        catch (Exception ex) { _message = ex.Message; }
+    }
+
+    private void OnIndexChanged() => InvokeAsync(async () =>
+    {
+        await RefreshStatusAsync();
+        StateHasChanged();
+    });
+
+    private void OnStateChanged() => InvokeAsync(StateHasChanged);
+
+    public void Dispose()
+    {
+        Index.Changed -= OnIndexChanged;
+        State.Changed -= OnStateChanged;
+    }
+}

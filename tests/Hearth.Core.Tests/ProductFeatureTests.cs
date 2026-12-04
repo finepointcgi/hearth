@@ -189,16 +189,18 @@ public sealed class ProductFeatureTests : IDisposable
         var bb = McpCatalog.All.Single(i => i.Id == "bytebench").Build(new Dictionary<string, string>
             { ["ByteBench address"] = "https://bb.example.com/", ["Personal access token"] = "gbp_abc" });
         Assert.Equal(("https://bb.example.com/mcp", "Bearer gbp_abc", McpTransport.Http), (bb.Url, bb.Headers["Authorization"], bb.Transport));
+        // A team from before the bots had people's names already has its coordinator.
         var lead = Assert.Single(BotTemplates.SuiteToAdd(["bytebench"], ["Chief of Staff"]));
         Assert.Equal("Delivery Lead", lead.Name);
         Assert.True(lead.AllowsSelected("bytebench_search_issues"));
         Assert.False(lead.AllowsSelected("workbench_list_projects"));
         var suite = BotTemplates.SuiteToAdd(["workbench", "keel"], ["Chief of Staff"]);
-        Assert.Equal(["Program Manager", "Configuration Engineer"], suite.Select(b => b.Name));
+        Assert.Equal(["Priya", "Cole"], suite.Select(b => b.Name));
         Assert.True(suite[0].AllowsSelected("workbench_get_project_financials"));
         Assert.False(suite[0].AllowsSelected("keel_get_part"));
         Assert.False(suite[1].AllowsSelected("save_memory"));   // Keel data stays out of memory
-        Assert.Equal("Chief of Staff", BotTemplates.SuiteToAdd(["meridian"], []).First().Name);
+        Assert.Equal("Mai", BotTemplates.SuiteToAdd(["meridian"], []).First().Name);
+        Assert.Empty(BotTemplates.SuiteToAdd(["workbench"], ["Program Manager", "Mai"]));
         Assert.Empty(BotTemplates.SuiteToAdd(["github"], []));
         var keel = McpCatalog.All.Single(i => i.Id == "keel").Build(new Dictionary<string, string>
             { ["Keel address"] = "https://keel.test", ["Sign-in client"] = "keel-mcp" });

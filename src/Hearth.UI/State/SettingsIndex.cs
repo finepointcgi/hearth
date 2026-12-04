@@ -14,6 +14,8 @@ public static class SettingsIndex
         new("Telegram, Discord, Slack, Signal and iMessage", "Connections", "connections", "link", "chat apps telegram discord slack signal imessage messages bots quiet hours"),
         new("Google (Sheets, Gmail, Calendar)", "Connections", "connections", "link", "google sheets gmail calendar spreadsheets sign in account"),
         new("Email accounts", "Connections", "connections", "link", "email mail imap smtp inbox outlook microsoft"),
+        new("Microsoft 365 and Outlook on this PC", "Connections", "connections?tab=microsoft", "link",
+            "microsoft 365 outlook classic email mail index search inbox sent items onedrive cui itar markings"),
         new("API and webhooks", "Connections", "connections", "link", "api key openai compatible endpoint webhooks outgoing integrations"),
         new("Permissions", "Permissions", "permissions", "shield", "permissions allow ask read write files email calendar safety what bots can do"),
         new("Always allowed tools", "Permissions", "permissions", "shield", "always allow approvals approval cards trusted tools"),

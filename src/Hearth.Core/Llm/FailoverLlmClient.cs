@@ -36,9 +36,14 @@ public sealed class FailoverLlmClient(IReadOnlyList<(ProviderProfile profile, IL
     public async IAsyncEnumerable<LlmChunk> StreamChatAsync(LlmRequest request, [EnumeratorCancellation] CancellationToken ct = default)
     {
         Exception? firstError = null;
-        for (var i = 0; i < chain.Count; i++)
+        // Work holding Outlook content goes only to local servers: cloud ones in the chain are passed over.
+        var localOnly = Services.Mail.OutlookPrivacy.Active;
+        var lastAllowed = localOnly ? chain.ToList().FindLastIndex(c => Personas.IsLocal(c.profile)) : chain.Count - 1;
+        if (lastAllowed < 0) throw new LlmException(Services.Mail.OutlookPrivacy.CloudBlocked(chain[0].profile.Name));
+        for (var i = 0; i <= lastAllowed; i++)
         {
             var (profile, client) = chain[i];
+            if (localOnly && !Personas.IsLocal(profile)) continue;
             var model = i == 0 ? request.Model : profile.DefaultModel;
             if (i > 0 && string.IsNullOrWhiteSpace(model))
             {
@@ -59,7 +64,7 @@ public sealed class FailoverLlmClient(IReadOnlyList<(ProviderProfile profile, IL
                 hasFirst = await enumerator.MoveNextAsync();
                 if (hasFirst) first = enumerator.Current;
             }
-            catch (Exception ex) when (IsUnreachable(ex, ct) && i < chain.Count - 1)
+            catch (Exception ex) when (IsUnreachable(ex, ct) && i < lastAllowed)
             {
                 firstError ??= ex;
                 await enumerator.DisposeAsync();
@@ -69,7 +74,9 @@ public sealed class FailoverLlmClient(IReadOnlyList<(ProviderProfile profile, IL
             try
             {
                 if (i > 0)
-                    yield return new LlmChunk(Notice: $"{chain[0].profile.Name} couldn't be reached, so {profile.Name} ({model}) answered.");
+                    yield return new LlmChunk(Notice: localOnly && !Personas.IsLocal(chain[0].profile)
+                        ? $"This chat has Outlook content, which stays on local models, so {profile.Name} ({model}) answered instead of {chain[0].profile.Name}."
+                        : $"{chain[0].profile.Name} couldn't be reached, so {profile.Name} ({model}) answered.");
                 if (hasFirst) yield return first!;
                 while (await enumerator.MoveNextAsync()) yield return enumerator.Current;
             }

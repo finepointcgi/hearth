@@ -113,13 +113,13 @@ public sealed class RunCommandTool(IBotComputer computer, CodeSandbox? sandbox =
         "Time limit 120s. No interactive programs.";
     public JsonObject Parameters => Schema.Object(("command", "string", "The command line", true));
     public bool RequiresApproval => true;
-    public bool RequiresApprovalFor(ToolContext ctx) => !(sandbox?.Active(ctx.Settings) ?? false);
+    public bool RequiresApprovalFor(ToolContext ctx) => !(sandbox?.ActiveFor(ctx.Settings, ctx.Bot) ?? false);
 
     public async Task<ToolResult> ExecuteAsync(JsonObject args, ToolContext ctx, CancellationToken ct)
     {
         var command = args.Str("command");
         if (string.IsNullOrWhiteSpace(command)) return ToolResult.Error("command is required");
-        if (sandbox is not null && sandbox.Active(ctx.Settings))
+        if (sandbox is not null && sandbox.ActiveFor(ctx.Settings, ctx.Bot))
         {
             try { return SandboxOutput.ToResult(await sandbox.RunAsync(ctx.Settings.Tools.Sandbox, computer.WorkspaceDirectory, command, ct: ct), 120); }
             catch (InvalidOperationException ex) { return ToolResult.Error(ex.Message); }

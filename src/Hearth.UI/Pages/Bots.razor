@@ -47,7 +47,7 @@
                     </MudSelect>
             </div>
             <MudSwitch T="bool" Color="Color.Primary" Value="@(_plan)" ValueChanged="(bool v) => SetTeamwork(plan: v)" Class="check" Label="The coordinator plans first: answers small things itself, hands clear jobs to one specialist, and splits bigger requests across the team (later bots build on earlier ones' work)" />
-            <MudSwitch T="bool" Color="Color.Primary" Value="@(_review)" ValueChanged="(bool v) => SetTeamwork(review: v)" Class="check" Label="When it matters, the reviewer (Critic) checks the team's work and it's fixed before the final answer" />
+            <MudSwitch T="bool" Color="Color.Primary" Value="@(_review)" ValueChanged="(bool v) => SetTeamwork(review: v)" Class="check" Label="When it matters, the reviewer (a bot whose title says it reviews, like Vera) checks the team's work and it's fixed before the final answer" />
             <p class="muted small">You can always @@mention a bot to ask it directly. Team answers take longer on a local model: each bot's step is its own model call.</p>
         </MudPaper>
     }
@@ -96,6 +96,8 @@
                         @if (b.Abilities.ComputerUse) { <span title="Computer use">🖱️</span> }
                         @if (b.Abilities.Code) { <span title="Code">🐍</span> }
                         @if (b.Abilities.Images) { <span title="Images">🎨</span> }
+                        @if (b.Abilities.Obsidian) { <span title="@(string.IsNullOrWhiteSpace(b.Abilities.ObsidianVault) ? "Obsidian (team vault)" : "Obsidian (its own vault)")">📓</span> }
+                        @if (b.Abilities.MeetingNotes) { <span title="Records meetings and writes notes">🎙️</span> }
                         @if (b.Memory.Enabled) { <span title="@(b.Memory.AutoLearn ? "Remembers and learns" : "Remembers")">🧠</span> }
                     </span>
                     <div class="row">
@@ -178,7 +180,7 @@
     }
 
     private List<Bot> Missing() =>
-        BotTemplates.All.Take(5).Where(t => State.Bots.All(b => b.Name != t.Name)).ToList();
+        BotTemplates.StarterToAdd(State.Bots.Select(b => b.Name));
 
     private async Task AddStarterTeam()
     {

@@ -89,6 +89,9 @@ public sealed class AppSettings
     public DocumentSettings Documents { get; set; } = new();
     public ImageGenSettings ImageGen { get; set; } = new();
     public VoiceSettings Voice { get; set; } = new();
+    public ObsidianSettings Obsidian { get; set; } = new();
+    public MeetingSettings Meetings { get; set; } = new();
+    public OutlookMailSettings OutlookMail { get; set; } = new();
     public ModelRoutingSettings ModelRouting { get; set; } = new();
     /// <summary>"Always allow": bot id (or "hearth") → tools that bot may run without asking, chosen on approval cards.</summary>
     public Dictionary<string, List<string>> AlwaysAllow { get; set; } = [];
@@ -105,7 +108,7 @@ public sealed class AppSettings
     public List<McpServerConfig> McpServers { get; set; } = [];
     /// <summary>Max bot replies triggered by one user message in a group (stops bots looping).</summary>
     public int MaxBotHops { get; set; } = 8;
-    /// <summary>Who answers new chats: null = the coordinator (Chief of Staff) when there is one; "" = plain Hearth;
+    /// <summary>Who answers new chats: null = the coordinator (Mai, the chief of staff) when there is one; "" = plain Hearth;
     /// otherwise that bot's id.</summary>
     public string? DefaultBotId { get; set; }
     public TeamworkSettings Teamwork { get; set; } = new();
@@ -128,10 +131,17 @@ public sealed class ThemeSettings
 {
     /// <summary>"system" (follow the device), "light" or "dark".</summary>
     public string Mode { get; set; } = "system";
-    /// <summary>Built-in colour theme id (see ThemeCatalog in Hearth.UI); "hearth" is the default indigo.</summary>
+    /// <summary>
+    /// Colour theme id (see ThemeCatalog in Hearth.UI): "hearth" is the default, following the flame icon; "custom" uses
+    /// <see cref="CustomDark"/> and <see cref="CustomLight"/>.
+    /// </summary>
     public string Palette { get; set; } = "hearth";
     /// <summary>Optional custom accent colour (#rrggbb) used instead of the theme's own.</summary>
     public string? Accent { get; set; }
+    /// <summary>The person's own theme in dark mode: CSS colour variable (e.g. "--bg") → #rrggbb.</summary>
+    public Dictionary<string, string> CustomDark { get; set; } = [];
+    /// <summary>The person's own theme in light mode.</summary>
+    public Dictionary<string, string> CustomLight { get; set; } = [];
     /// <summary>Set once someone picks a theme here (older per-device choices are carried over until then).</summary>
     public bool Chosen { get; set; }
 }
@@ -302,8 +312,107 @@ public sealed class VoiceSettings
     public string? TtsUrl { get; set; }
     public string TtsModel { get; set; } = "kokoro";
     public string TtsVoice { get; set; } = "af_heart";
+    /// <summary>
+    /// With no TTS server: the system voice to read aloud with, by name (as the browser or computer lists it). Empty or
+    /// not on this device = its default voice for <see cref="Language"/>.
+    /// </summary>
+    public string? SystemVoice { get; set; }
     public bool AutoReadAloud { get; set; }
     public string Language { get; set; } = "en-US";
+
+    /// <summary>These settings with <paramref name="bot"/>'s own voice, when it has one (each bot can sound different).</summary>
+    public VoiceSettings For(Bot? bot)
+    {
+        if (bot is null || (string.IsNullOrWhiteSpace(bot.TtsVoice) && string.IsNullOrWhiteSpace(bot.SystemVoice))) return this;
+        var copy = (VoiceSettings)MemberwiseClone();
+        if (!string.IsNullOrWhiteSpace(bot.TtsVoice)) copy.TtsVoice = bot.TtsVoice.Trim();
+        if (!string.IsNullOrWhiteSpace(bot.SystemVoice)) copy.SystemVoice = bot.SystemVoice;
+        return copy;
+    }
+}
+
+/// <summary>The team's Obsidian vault: a folder of Markdown notes that bots can search, read and write.</summary>
+/// <summary>Which Outlook folders are indexed.</summary>
+public enum OutlookMailScope
+{
+    /// <summary>The Inbox (with its subfolders) and Sent Items of the default mailbox.</summary>
+    InboxAndSent,
+    /// <summary>Every mail folder in the default mailbox except Deleted Items, Junk Email, Drafts, Outbox and sync logs.</summary>
+    AllMail,
+}
+
+/// <summary>Email from Outlook (classic) on this computer, copied into a local index so bots can search it.</summary>
+public sealed class OutlookMailSettings
+{
+    /// <summary>Markings that keep a message out of the index unless the user changes the list.</summary>
+    public static readonly string[] DefaultSkipMarkings = ["CUI", "Controlled Unclassified", "ITAR", "Export Controlled", "NOFORN", "FOUO"];
+
+    /// <summary>Index the mailbox (and offer bots the mailbox_ tools).</summary>
+    public bool Enabled { get; set; }
+    public OutlookMailScope Folders { get; set; } = OutlookMailScope.InboxAndSent;
+    /// <summary>How far back to index, in days.</summary>
+    public int Days { get; set; } = 365;
+    /// <summary>Look for new mail this often while Outlook is open (0 = only when the user clicks Index now).</summary>
+    public int EveryMinutes { get; set; } = 15;
+    /// <summary>
+    /// Also keep the default calendar, from <see cref="Services.Mail.OutlookMailIndex.CalendarDaysBack"/> days back to
+    /// <see cref="Services.Mail.OutlookMailIndex.CalendarDaysAhead"/> ahead (offers bots the calendar tools and the
+    /// "Outlook event is coming up" trigger).
+    /// </summary>
+    public bool Calendar { get; set; } = true;
+    /// <summary>
+    /// Messages and events with any of these as whole words (in the subject, text, attachment names, categories,
+    /// sensitivity label or an event's location) are never copied into Hearth.
+    /// </summary>
+    public List<string> SkipMarkings { get; set; } = [.. DefaultSkipMarkings];
+    /// <summary>
+    /// Mail and calendar from Outlook on this PC, and chats that hold them, go only to models on this computer or the
+    /// local network, and not to chat apps (<see cref="Services.Mail.OutlookPrivacy"/>).
+    /// </summary>
+    public bool LocalModelsOnly { get; set; } = true;
+}
+
+public sealed class ObsidianSettings
+{
+    /// <summary>The team vault: the folder Obsidian opens (the one holding ".obsidian"). Empty = no team vault.</summary>
+    public string? VaultPath { get; set; }
+    /// <summary>Every bot (and plain chats) can use the team vault, not just bots with the Obsidian ability on.</summary>
+    public bool EveryBot { get; set; }
+}
+
+/// <summary>Where meeting notes go.</summary>
+public enum MeetingNotesDestination
+{
+    /// <summary>An Obsidian vault: the vault of the bot writing the notes, else the team vault.</summary>
+    Obsidian,
+    /// <summary>A plain folder on this computer.</summary>
+    Folder,
+}
+
+/// <summary>Recording this computer's audio for meeting notes.</summary>
+public sealed class MeetingSettings
+{
+    public MeetingNotesDestination SaveTo { get; set; } = MeetingNotesDestination.Obsidian;
+    /// <summary>Obsidian: the folder inside the vault for meeting notes.</summary>
+    public string VaultFolder { get; set; } = "Meetings";
+    /// <summary>Folder: the full path notes are written to.</summary>
+    public string? FolderPath { get; set; }
+    /// <summary>Also record the microphone (your own voice), not only what the computer plays.</summary>
+    public bool Microphone { get; set; } = true;
+    /// <summary>Keep the audio next to the notes. Off: it's deleted once the transcript is saved.</summary>
+    public bool KeepAudio { get; set; }
+    /// <summary>Save the full transcript as its own note, linked from the meeting notes.</summary>
+    public bool SaveTranscript { get; set; } = true;
+    /// <summary>Recording stops by itself after this long, in case it's forgotten.</summary>
+    public int MaxMinutes { get; set; } = 240;
+    /// <summary>
+    /// After notes from a meeting in the Outlook calendar on this PC, the email assistant (a bot with Outlook on this
+    /// PC) offers to draft the follow-up email to the invitees.
+    /// </summary>
+    public bool OfferFollowUp { get; set; } = true;
+    /// <summary>The bot that writes notes for recordings started from the record button; null = the first bot with the
+    /// Meeting notes ability.</summary>
+    public string? BotId { get; set; }
 }
 
 public enum McpTransport { Stdio, Http }

@@ -13,13 +13,15 @@ public sealed partial class ChatHistoryIndex
 {
     private readonly ConversationStore _store;
     private readonly IMemoryProvider _provider;
+    private readonly SettingsStore? _settings;
     private readonly SemaphoreSlim _sync = new(1, 1);
     private bool _synced;
 
-    public ChatHistoryIndex(ConversationStore store, IMemoryProvider provider)
+    public ChatHistoryIndex(ConversationStore store, IMemoryProvider provider, SettingsStore? settings = null)
     {
         _store = store;
         _provider = provider;
+        _settings = settings;
         store.Saved += c => { if (c.HandoffFrom is null) _ = IndexAsync(c); }; // hand-offs show in the chat they were pulled into
         store.Changed += () => _synced = false; // deletions: re-check on next search
     }
@@ -40,9 +42,20 @@ public sealed partial class ChatHistoryIndex
 
     private async Task IndexAsync(Conversation c)
     {
-        try { await _provider.IndexConversationAsync(c, _store.FileTime(c.Id)); }
+        try
+        {
+            if (await KeptOutAsync(c)) await _provider.RemoveConversationAsync(c.Id);
+            else await _provider.IndexConversationAsync(c, _store.FileTime(c.Id));
+        }
         catch { /* the next sync picks it up */ }
     }
+
+    /// <summary>
+    /// Chats with Outlook content stay out of chat search (and its embeddings) while Outlook content is kept to local
+    /// models: search results go to any bot, on any model.
+    /// </summary>
+    private async Task<bool> KeptOutAsync(Conversation c) =>
+        c.HasOutlookContent && (_settings is null || (await _settings.GetAsync()).OutlookMail.LocalModelsOnly);
 
     /// <summary>Brings the index up to date with the chat files (new, changed and deleted chats).</summary>
     public async Task SyncAsync()
@@ -56,7 +69,11 @@ public sealed partial class ChatHistoryIndex
             var files = _store.Files();
             foreach (var (id, time) in files)
                 if (!indexed.TryGetValue(id, out var t) || Math.Abs((t - time).TotalSeconds) > 1)
-                    if (await _store.GetAsync(id) is { } c) await _provider.IndexConversationAsync(c, time);
+                    if (await _store.GetAsync(id) is { } c)
+                    {
+                        if (!await KeptOutAsync(c)) await _provider.IndexConversationAsync(c, time);
+                        else if (indexed.ContainsKey(id)) await _provider.RemoveConversationAsync(id);
+                    }
             foreach (var gone in indexed.Keys.Except(files.Select(f => f.id)))
                 await _provider.RemoveConversationAsync(gone);
             _synced = true;

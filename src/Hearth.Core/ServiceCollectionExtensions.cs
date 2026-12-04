@@ -50,6 +50,15 @@ public static class ServiceCollectionExtensions
         services.AddSingleton<Briefing>();
         services.AddSingleton<CheckIns>();
         services.AddSingleton<AudioTranscriber>();
+        services.TryAddSingleton<Services.Meetings.IAudioCapture, Services.Meetings.NoAudioCapture>();
+        services.AddSingleton<Services.Meetings.MeetingStore>();
+        services.AddSingleton<Services.Meetings.MeetingRecorder>();
+        services.AddSingleton<IToolProvider, MeetingToolProvider>();
+        services.AddSingleton<IToolProvider, ObsidianToolProvider>();
+        services.TryAddSingleton<Services.Mail.IOutlookClassic, Services.Mail.NoOutlookClassic>();
+        services.AddSingleton<Services.Mail.OutlookMailIndex>();
+        services.AddSingleton<Services.Mail.CalendarInsights>();
+        services.AddSingleton<IToolProvider, MailboxToolProvider>();
         services.AddSingleton<Ocr>();
         services.AddSingleton<PeopleStore>();
         services.AddSingleton<IToolProvider, PeopleToolProvider>();
@@ -107,6 +116,7 @@ public static class ServiceCollectionExtensions
         services.AddSingleton<EventWebhooks>();
         services.AddSingleton<SkillCatalog>();
         services.AddSingleton(sp => new CodeSandbox(sp.GetRequiredService<PlatformInfo>()));
+        services.AddSingleton<NaturalVoices>();
         services.AddSingleton<ProjectHistory>();
         services.AddSingleton<CodeTools>();
         services.AddSingleton<IToolProvider, ProjectToolProvider>();

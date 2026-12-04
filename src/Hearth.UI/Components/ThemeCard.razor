@@ -1,4 +1,4 @@
-@* Settings → Appearance: light/dark mode, colour theme and accent. Changes apply and save right away. *@
+@* Settings → Appearance: light/dark mode, colour theme, accent, and your own theme. Changes apply and save right away. *@
 @inject SettingsStore Store
 @inject IJSRuntime JS
 
@@ -20,9 +20,9 @@
     </div>
 
     <div class="theme-field">
-        <span class="theme-label">Colour theme <small class="muted">Background, panels and accent colour</small></span>
+        <span class="theme-label">Colour theme <small class="muted">Background, panels and accent colour. Hearth follows the flame icon.</small></span>
         <div class="theme-grid" role="radiogroup" aria-label="Colour theme">
-            @foreach (var p in ThemeCatalog.All)
+            @foreach (var p in Choices)
             {
                 var palette = p;
                 var dark = palette.Swatch(light: false);
@@ -49,7 +49,7 @@
                         title="@colour" aria-label="Accent @colour" @onclick="() => SetAccent(colour)"></button>
             }
             <label class="accent-custom" title="Pick any colour">
-                <input type="color" value="@(_t.Accent ?? "#6366f1")" @onchange="e => SetAccent(e.Value?.ToString())" aria-label="Custom accent colour" />
+                <input type="color" value="@(_t.Accent ?? ThemeCatalog.Full(ThemeCatalog.For(_t), _editLight)["--accent"])" @onchange="e => SetAccent(e.Value?.ToString())" aria-label="Custom accent colour" />
                 Custom…
             </label>
             @if (_t.Accent is not null)
@@ -58,6 +58,54 @@
             }
         </div>
     </div>
+
+    <details class="theme-field theme-editor" open="@(_t.Palette == ThemeCatalog.CustomId)">
+        <summary class="theme-label">Make your own theme <small class="muted">Change any colour below: it starts from the theme you're on and becomes "Custom".</small></summary>
+        <div class="segmented" role="radiogroup" aria-label="Which colours to edit">
+            <button role="radio" aria-checked="@(!_editLight)" class="@(!_editLight ? "on" : "")" @onclick="() => _editLight = false"><Icon Name="moon" Size="15" /> Dark colours</button>
+            <button role="radio" aria-checked="@_editLight" class="@(_editLight ? "on" : "")" @onclick="() => _editLight = true"><Icon Name="sun" Size="15" /> Light colours</button>
+        </div>
+        @{ var colours = ThemeCatalog.Full(ThemeCatalog.For(_t), _editLight); }
+        <div class="theme-colors">
+            @foreach (var (name, label) in ThemeCatalog.Editable)
+            {
+                var variable = name;
+                <label class="theme-color">
+                    <input type="color" value="@colours[variable]" @onchange="e => SetColour(variable, e.Value?.ToString())" aria-label="@label" />
+                    <span>@label<small>@colours[variable]</small></span>
+                </label>
+            }
+        </div>
+        @foreach (var warning in Warnings(colours))
+        {
+            <span class="small theme-warning">⚠ @warning</span>
+        }
+        @if (_t.Accent is not null)
+        {
+            <span class="muted small">The accent colour above is used instead of Buttons. Choose "Use the theme's accent" to use your own.</span>
+        }
+        @if (_editLight != _showingLight)
+        {
+            <span class="muted small">You're editing the @(_editLight ? "light" : "dark") colours; Hearth is showing @(_showingLight ? "light" : "dark") mode, so switch Mode above to see them.</span>
+        }
+        <div class="row">
+            <MudButton Variant="Variant.Text" Color="Color.Primary" Size="Size.Small" OnClick="CopyTheme">@(_copied ? "Copied ✓" : "Copy theme")</MudButton>
+            <MudButton Variant="Variant.Text" Color="Color.Primary" Size="Size.Small" OnClick="() => _pasting = !_pasting">Paste a theme</MudButton>
+            @if (_t.Palette == ThemeCatalog.CustomId)
+            {
+                <MudButton Variant="Variant.Text" Color="Color.Primary" Size="Size.Small" OnClick="() => SetPalette(ThemeCatalog.DefaultId)">Back to Hearth</MudButton>
+            }
+        </div>
+        @if (_pasting)
+        {
+            <MudTextField T="string" Variant="Variant.Outlined" Margin="Margin.Dense" Lines="5" Label="Theme to use" @bind-Value="_paste"
+                          Placeholder='Paste a theme copied from Hearth: { "name": …, "dark": { … }, "light": { … } }' />
+            <div class="row">
+                <MudButton Variant="Variant.Filled" Color="Color.Primary" Size="Size.Small" OnClick="PasteTheme" Disabled="@string.IsNullOrWhiteSpace(_paste)">Use this theme</MudButton>
+                @if (_pasteError is not null) { <span class="tiny-error">@_pasteError</span> }
+            </div>
+        }
+    </details>
 </MudPaper>
 
 @code {
@@ -65,15 +113,35 @@
         [("system", "System", "laptop"), ("light", "Light", "sun"), ("dark", "Dark", "moon")];
 
     private static readonly string[] AccentChoices =
-        ["#6366f1", "#2f80ed", "#0ea5a4", "#1f9d61", "#d9a21b", "#ea6a1f", "#e0457b", "#8b5cf6"];
+        ["#cf440c", "#fa7d10", "#d9a21b", "#6366f1", "#2f80ed", "#0ea5a4", "#1f9d61", "#e0457b", "#8b5cf6"];
 
     private ThemeSettings _t = new();
+    private bool _editLight, _showingLight, _pasting, _copied;
+    private string? _paste, _pasteError;
+
+    /// <summary>The built-in themes, and "Custom" once there are colours of the person's own.</summary>
+    private IEnumerable<ThemePalette> Choices => _t.CustomDark.Count + _t.CustomLight.Count > 0 || _t.Palette == ThemeCatalog.CustomId
+        ? ThemeCatalog.All.Append(ThemeCatalog.For(new ThemeSettings { Palette = ThemeCatalog.CustomId, CustomDark = _t.CustomDark, CustomLight = _t.CustomLight }))
+        : ThemeCatalog.All;
 
     protected override async Task OnInitializedAsync()
     {
         var t = (await Store.GetAsync()).Theme;
-        _t = new ThemeSettings { Mode = t.Mode, Palette = t.Palette, Accent = t.Accent, Chosen = t.Chosen };
+        _t = Copy(t);
     }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!firstRender) return;
+        try { _showingLight = _editLight = !await JS.InvokeAsync<bool>("hearth.isDark"); StateHasChanged(); }
+        catch (Exception ex) when (ex is JSException or JSDisconnectedException or InvalidOperationException) { }
+    }
+
+    private static ThemeSettings Copy(ThemeSettings t) => new()
+    {
+        Mode = t.Mode, Palette = t.Palette, Accent = t.Accent, Chosen = t.Chosen,
+        CustomDark = new Dictionary<string, string>(t.CustomDark), CustomLight = new Dictionary<string, string>(t.CustomLight),
+    };
 
     private Task SetMode(string mode) { _t.Mode = mode; return Apply(); }
     private Task SetPalette(string id) { _t.Palette = id; return Apply(); }
@@ -83,12 +151,80 @@
         return Apply();
     }
 
+    /// <summary>Changes one colour. The first change copies the current theme's colours, so it starts from what you see.</summary>
+    private Task SetColour(string variable, string? hex)
+    {
+        if (!ThemeCatalog.IsHex(hex)) return Task.CompletedTask;
+        if (_t.Palette != ThemeCatalog.CustomId)
+        {
+            var current = ThemeCatalog.For(_t);
+            _t.CustomDark = ThemeCatalog.Full(current, light: false);
+            _t.CustomLight = ThemeCatalog.Full(current, light: true);
+            _t.Palette = ThemeCatalog.CustomId;
+        }
+        (_editLight ? _t.CustomLight : _t.CustomDark)[variable] = hex!.ToLowerInvariant();
+        // Text on buttons follows a new button colour, so buttons stay readable.
+        if (variable == "--accent") (_editLight ? _t.CustomLight : _t.CustomDark)["--accent-text"] = ThemeCatalog.TextOn(hex!);
+        return Apply();
+    }
+
+    /// <summary>Colour pairs that are hard to read, in plain words.</summary>
+    private static IEnumerable<string> Warnings(IReadOnlyDictionary<string, string> c)
+    {
+        static string Ratio(double r) => r.ToString("0.0");
+        var text = ThemeCatalog.Contrast(c["--text"], c["--bg"]);
+        if (text < 4.5) yield return $"Text on the background is hard to read ({Ratio(text)}:1; aim for 4.5:1 or more).";
+        var panel = ThemeCatalog.Contrast(c["--text"], c["--bg-2"]);
+        if (panel < 4.5) yield return $"Text on panels is hard to read ({Ratio(panel)}:1).";
+        var muted = ThemeCatalog.Contrast(c["--muted"], c["--bg-2"]);
+        if (muted < 3) yield return $"Muted text barely shows on panels ({Ratio(muted)}:1; aim for 3:1 or more).";
+        var buttons = ThemeCatalog.Contrast(c["--accent-text"], c["--accent"]);
+        if (buttons < 4.5) yield return $"Text on buttons is hard to read ({Ratio(buttons)}:1).";
+        var links = ThemeCatalog.Contrast(c["--brand"], c["--bg"]);
+        if (links < 3) yield return $"Links and focus rings barely show on the background ({Ratio(links)}:1).";
+    }
+
+    private async Task CopyTheme()
+    {
+        try { await JS.InvokeVoidAsync("hearth.copy", ThemeCatalog.Export(_t, ThemeCatalog.For(_t).Name)); _copied = true; }
+        catch (Exception ex) when (ex is JSException or JSDisconnectedException) { }
+    }
+
+    private Task PasteTheme()
+    {
+        _pasteError = null;
+        if (ThemeCatalog.Import(_paste) is not { } theme)
+        {
+            _pasteError = "That isn't a theme copied from Hearth.";
+            return Task.CompletedTask;
+        }
+        var start = ThemeCatalog.For(_t);
+        _t.CustomDark = ThemeCatalog.Full(start, light: false);
+        _t.CustomLight = ThemeCatalog.Full(start, light: true);
+        foreach (var (k, v) in theme.dark) _t.CustomDark[k] = v;
+        foreach (var (k, v) in theme.light) _t.CustomLight[k] = v;
+        // A theme that sets buttons but not their text gets readable text on them.
+        if (theme.dark.ContainsKey("--accent") && !theme.dark.ContainsKey("--accent-text")) _t.CustomDark["--accent-text"] = ThemeCatalog.TextOn(theme.dark["--accent"]);
+        if (theme.light.ContainsKey("--accent") && !theme.light.ContainsKey("--accent-text")) _t.CustomLight["--accent-text"] = ThemeCatalog.TextOn(theme.light["--accent"]);
+        _t.Palette = ThemeCatalog.CustomId;
+        _t.Accent = null;
+        _pasting = false;
+        _paste = null;
+        return Apply();
+    }
+
     private async Task Apply()
     {
         _t.Chosen = true;
-        try { await JS.InvokeVoidAsync("hearth.applyTheme", ThemeCatalog.ForJs(_t)); } catch (JSDisconnectedException) { }
+        _copied = false;
+        try
+        {
+            await JS.InvokeVoidAsync("hearth.applyTheme", ThemeCatalog.ForJs(_t));
+            _showingLight = !await JS.InvokeAsync<bool>("hearth.isDark");
+        }
+        catch (JSDisconnectedException) { }
         var settings = SettingsCopy.Of(await Store.GetAsync());
-        settings.Theme = new ThemeSettings { Mode = _t.Mode, Palette = _t.Palette, Accent = _t.Accent, Chosen = true };
+        settings.Theme = Copy(_t);
         await Store.SaveAsync(settings);
     }
 }

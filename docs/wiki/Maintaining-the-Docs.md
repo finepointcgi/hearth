@@ -39,7 +39,7 @@ node scripts/docs-screenshots.mjs http://localhost:5293 docs/wiki/images \
 ```
 
 Shots used by the wiki that need such arguments: `welcome-bots`, `welcome-phone`, `chat-solo`, `chat-group`,
-`bot-editor*` (pointed at the Researcher bot with a routine and check added), `settings-accounts`,
+`bot-editor*` (pointed at the researcher, Rhea, with a routine and check added), `settings-accounts`,
 `connections-microsoft`.
 
 ## Wiki layout

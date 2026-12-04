@@ -7,6 +7,20 @@ new email comes in… The result lands in that bot's chat, marked unread, with w
 
 ## Making a routine
 
+**Just ask a bot.** Say what you want and when, and it sets the routine up (for itself or a teammate) once you approve
+it:
+
+- *"Every weekday at 8, sum up my new email."* (on a schedule)
+- *"Whenever my manager emails me, tell me what she needs."* (new Outlook mail matching a search)
+- *"15 minutes before each meeting, prep me from the mail about it."* (an Outlook event is coming up)
+- *"When a new release appears in this feed…"*, *"when this page changes…"*, *"every time a PDF lands in my
+  Downloads folder…"*, and the same for new Gmail, Google Calendar events, Google Sheets and webhooks.
+
+If something it needs isn't set up (Google, Outlook on this PC, a folder that exists), the bot says so instead. A
+webhook's address and secret are shown only under the bot's Routines, never in the chat.
+
+Or set it up yourself:
+
 1. **Bots → (a bot) → Edit → Routines → + Add routine**.
 2. Give it a **name**, and leave **On** ticked.
 3. Tick **Send to chat apps** if you also want the result in Telegram, Discord, Slack, etc.
@@ -30,6 +44,8 @@ the [Permissions](Admin-Security-and-Permissions.md) page if a routine really ne
 | 📊 **A Google Sheet changes** | Rows are added or edited | Spreadsheet, optional range, interval | Needs [Google](Google-Microsoft-and-Email.md) |
 | 📧 **New email arrives** | New Gmail messages match a search | Gmail search (e.g. `from:boss is:unread`) | Needs Gmail |
 | 📅 **A calendar event is coming up** | N minutes before each event | Minutes before, interval | Needs Calendar |
+| 📬 **New mail arrives in Outlook (this PC)** | New mail matching a search (every word must match; default: mail you received) | Search with `mailbox_search` filters, *check every N min* | Windows desktop app, with [Outlook on this PC](Google-Microsoft-and-Email.md#outlook-on-this-pc) on |
+| 📅 **An Outlook event is coming up (this PC)** | N minutes before each event in Outlook (classic); declined and cancelled ones are skipped | Minutes before, interval | Windows desktop app, with [Outlook on this PC](Google-Microsoft-and-Email.md#outlook-on-this-pc) and its calendar on |
 
 What the bot receives with each trigger:
 
@@ -40,6 +56,9 @@ What the bot receives with each trigger:
 - **Sheet**: new and edited rows, with the header row. Example: *"For each new lead, research the company and fill in
   column F."*
 - **Email**: sender, subject and text. The first check only notes what's already there.
+- **Outlook mail**: up to five new matching emails in full, from the last 3 days, plus a line for each other one. The
+  first check only notes what's already there. With **Only local models** on, Outlook triggers run only for a bot on a
+  local model, and their results aren't sent to chat apps.
 - **Calendar**: the event's title, time, attendees and notes — good for meeting prep.
 
 ## Webhooks in detail

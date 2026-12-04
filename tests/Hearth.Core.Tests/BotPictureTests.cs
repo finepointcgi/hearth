@@ -16,6 +16,19 @@ public sealed class BotPictureTests
     [InlineData("Systems Architect", "Meridian: SysML model and traceability", "job-architect")]
     [InlineData("Configuration Engineer", "Keel: parts, BOMs, changes", "job-configuration")]
     [InlineData("Remy", "Home cook and meal planner", "job-chef")] // the name says nothing: the title decides
+    // The default team has people's names, so its pictures come from their titles.
+    [InlineData("Mai", "Chief of staff", "job-chief")]
+    [InlineData("Rhea", "Researcher & fact-checker", "job-researcher")]
+    [InlineData("Theo", "Software engineer", "job-engineer")]
+    [InlineData("Mika", "Writer & editor", "job-writer")]
+    [InlineData("Vera", "Reviewer & devil's advocate", "job-critic")]
+    [InlineData("Nora", "Meeting note-taker", "job-notes")]
+    [InlineData("Iris", "Email assistant", "job-mail")] // "email" comes before "assistant" (a planner's word)
+    [InlineData("Paige", "Planner (schedules & checklists)", "job-planner")]
+    [InlineData("Jules", "Comedian & entertainer", "job-entertainer")]
+    [InlineData("Priya", "Program manager (Workbench: cost, schedule, staffing)", "job-manager")]
+    [InlineData("Ari", "Systems architect (Meridian: SysML model and traceability)", "job-architect")]
+    [InlineData("Cole", "Configuration engineer (Keel: parts, BOMs, changes)", "job-configuration")]
     public void BotsGetTheSymbolForTheirJob(string name, string title, string expected)
     {
         Assert.Equal(expected, BotPictures.For(new Bot { Name = name, Title = title })!.Id);

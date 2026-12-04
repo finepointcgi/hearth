@@ -411,7 +411,7 @@ public sealed class CodeBashTool(CodeSandbox sandbox) : ITool, IPermissionInfo, 
         ("cwd", "string", "Sub-folder to run in (default: the session folder)", false),
         ("timeout_seconds", "integer", "Up to 600 (default 120)", false));
     public bool RequiresApproval => true;
-    public bool RequiresApprovalFor(ToolContext ctx) => !sandbox.Active(ctx.Settings);
+    public bool RequiresApprovalFor(ToolContext ctx) => !sandbox.ActiveFor(ctx.Settings, ctx.Bot);
     public string Area => "code";
     public string AreaTitle => "Code";
     public bool IsWrite => true;
@@ -424,7 +424,7 @@ public sealed class CodeBashTool(CodeSandbox sandbox) : ITool, IPermissionInfo, 
         if (error is not null) return ToolResult.Error(error);
         if (!Directory.Exists(dir)) return ToolResult.Error($"No folder at {dir}.");
         var secs = (int)Math.Clamp(args.Num("timeout_seconds") ?? 120, 5, MaxSeconds);
-        return await ProjectCommand.RunAsync(ctx.Settings, sandbox, CodeTools.Root(ctx.Code)!, dir, command, null, secs, ct);
+        return await ProjectCommand.RunAsync(ctx.Settings, sandbox, CodeTools.Root(ctx.Code)!, dir, command, null, secs, ct, ctx.Bot);
     }
 }
 

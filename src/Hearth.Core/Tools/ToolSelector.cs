@@ -27,10 +27,12 @@ public static partial class ToolSelector
     public static readonly IReadOnlyList<Group> Groups =
     [
         new("email", "read, search, draft and send email (Gmail, Outlook)",
-            t => t.StartsWith("gmail_") || t is "outlook_search" or "outlook_read" or "outlook_draft" or "outlook_send",
+            t => t.StartsWith("gmail_") || (t.StartsWith("mailbox_") && !MailboxToolProvider.CalendarTools.Contains(t))
+                 || t is "outlook_search" or "outlook_read" or "outlook_draft" or "outlook_send",
             R(@"\b(e-?mails?|mail|inbox|gmail|outlook|repl(y|ies)|draft|unread|sender|newsletter|messages? from)\b")),
         new("calendar", "see, add and move calendar events, and find free time (Google, Outlook)",
-            t => t.StartsWith("calendar_") || t is "outlook_calendar" or "outlook_add_event" or "outlook_free_time" or "outlook_update_event",
+            t => t.StartsWith("calendar_") || MailboxToolProvider.CalendarTools.Contains(t)
+                 || t is "outlook_calendar" or "outlook_add_event" or "outlook_free_time" or "outlook_update_event",
             R(@"\b(calendar|meetings?|schedule|reschedule|move|appointments?|events?|busy|free|free time|availability|available|invite|agenda|this week|tomorrow|slot)\b")),
         new("contacts", "look up people's phone numbers and email addresses",
             t => t == "find_contact",
@@ -45,6 +47,12 @@ public static partial class ToolSelector
             t => t is "list_files" or "read_file" or "write_file" or "search_documents" or "read_linked_file" or "list_linked_files"
                  or "edit_project_file" or "write_project_file" or "undo_project_change" or "list_project_changes",
             R(@"\b(files?|save|saved|folders?|notes?|documents?|library|pdf|attachments?|project)\b")),
+        new("notes", "search, read and write notes in the user's Obsidian vault, and their daily note",
+            t => t.StartsWith("obsidian_"),
+            R(@"\b(obsidian|vault|notes?|daily note|journal|wiki-?links?|backlinks?|zettel\w*|second brain|knowledge base)\b")),
+        new("meetings", "record this computer's audio during a meeting, write meeting notes, and look back through past meetings",
+            t => t.StartsWith("meeting_"),
+            R(@"\b(record(ing)?|meetings?|minutes|transcri\w*|stand-?up|sync|call|zoom|teams|webex|meet|note-?tak\w*|decided|decisions?|action items?)\b")),
         new("browser", "use a real web browser: sign in, click, fill forms, book and order",
             t => t.StartsWith("browser_"),
             R(@"\b(browser|websites?|site|log ?in|sign ?in|click|forms?|book|order|buy|checkout|account|portal|apply)\b")),
@@ -59,7 +67,7 @@ public static partial class ToolSelector
             R(@"\b(image|picture|photo|draw|drawing|logo|illustration|art|render|wallpaper)\b")),
         new("planning", "to-dos, background tasks, routines and new bots",
             t => t is "todo" or "start_task" or "add_routine" or "propose_new_bot" or "list_follow_ups" or "cancel_follow_up",
-            R(@"\b(remind(er)?|to-?dos?|tasks?|every (day|week|morning|night|monday|tuesday|wednesday|thursday|friday|saturday|sunday)|daily|weekly|routine|recurring|later|background|hire|new bot)\b")),
+            R(@"\b(remind(er)?|to-?dos?|tasks?|(every|each) (other )?(day|week|month|morning|afternoon|evening|night|weekday|weekend|hour|monday|tuesday|wednesday|thursday|friday|saturday|sunday)s?|every \d+ (minutes?|hours?|days?)|daily|weekly|hourly|nightly|weekdays|mornings|routines?|recurring|schedule[ds]?|whenever|(every|each) time|before (each|every|my|any) (meeting|event|call)s?|automatically|later|background|hire|new bot)\b")),
         new("phone", "phone a business or person for the user",
             t => t == "call_phone",
             R(@"\b(call|phone|ring|dial)\b")),

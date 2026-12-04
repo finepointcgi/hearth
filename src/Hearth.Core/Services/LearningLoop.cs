@@ -144,6 +144,7 @@ public sealed partial class LearningLoop(ILlmClientFactory factory, SettingsStor
         if (feedback.Length < 2) throw new InvalidOperationException("Say what was wrong.");
         var (bot, client, model, settings) = await ClientForAsync(conv, reply);
         using var usageScope = UsageScope.Begin("Corrections", bot?.Id, conv.Id);
+        using var outlookPrivacy = Mail.OutlookPrivacy.Enter(settings, conv);
         var at = conv.Messages.IndexOf(reply);
         var asked = (at < 0 ? conv.Messages : conv.Messages.Take(at)).LastOrDefault(m => m.Role == ChatRole.User);
 

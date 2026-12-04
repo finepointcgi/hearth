@@ -43,10 +43,15 @@ Run it again any time to update after pulling new code or to change how Hearth r
 - Chat history saved as JSON on the device, search, pin, rename, auto-titles, copy chat as Markdown
 - Multiple server profiles (switch between your PC's Ollama, a GPU box's vLLM, etc.)
 - Markdown with tables and code blocks with copy buttons; model HTML and non-http links are blocked
-- Dark/light theme, mobile drawer layout, safe-area aware
+- Dark/light themes (default: the flame icon's orange on warm charcoal), built-in colour themes, your own theme
+  (Settings → Appearance, with copy and paste to share it); mobile drawer layout, safe-area aware
 
 ## Bots (AI teammates)
 Inspired by xAI's Grok Bot, rebuilt for local models. Open **Bots** in the sidebar (or **✨ Add starter team**).
+
+The starter team: **Mai** (chief of staff and coordinator), **Rhea** (researcher), **Theo** (software engineer),
+**Mika** (writer), **Vera** (reviewer), **Nora** (meeting note-taker) and **Iris** (email assistant for Outlook on this
+PC). **Paige** (planner) and **Jules** (comedian) are templates. A team set up before the bots had people's names keeps its bots and isn't given duplicates.
 
 - **A bot** has a name, emoji avatar and colour, a role, its own instructions, an optional model override,
   which tools it may use, its own memory, and routines. Up to 50 bots.
@@ -86,6 +91,21 @@ Inspired by xAI's Grok Bot, rebuilt for local models. Open **Bots** in the sideb
   runs them whenever the server is up.
 
 **Parallel helpers**: a coordinator can message several bots in one turn; they work at the same time.
+
+## Notes and meetings
+Settings → **Notes and meetings** ([guide](docs/wiki/Notes-and-Meetings.md)).
+
+- **Obsidian**: point Hearth at a vault and bots search, read and write its notes (`obsidian_search`, `obsidian_read`,
+  `obsidian_list`, `obsidian_write`, `obsidian_daily_note`). Share the team vault with every bot, or only with bots
+  that have the **Obsidian** ability; any bot can also have a vault of its own. Bots never write outside the vault or
+  into `.obsidian`, never delete notes, and every change can be undone.
+- **Meeting notes**: open **Meetings** in the rail and click **Record a meeting** (or ask Nora) to record this computer's audio: what it plays (the
+  call) plus the microphone. When you stop, it's transcribed in 5-minute pieces (your speech-to-text server or
+  whisper.cpp), and the bot writes a summary, decisions, action items and open questions into the Obsidian vault or a
+  folder, with the transcript alongside. Windows uses WASAPI loopback; Linux uses ffmpeg with PulseAudio/PipeWire;
+  macOS needs a loopback device such as BlackHole for the other side of a call. A red bar shows on every page while
+  recording. Tell people before you record; laws and company rules differ. The **Meetings** page lists every meeting
+  with its notes and transcript (searchable), and bots can look back through them with `meeting_history`.
 
 ## Bot computer
 Like Grok Bot's computer, but on your machine: **🖥 Computer** in the sidebar.
@@ -294,6 +314,29 @@ Turn on **Gmail** and/or **Calendar** under Connections → Google, then **Recon
 - Triggers: **"New email arrives"** (any Gmail search) and **"A calendar event is coming up"** (N
   minutes before — e.g. meeting prep).
 - Gmail needs "Sign in with Google" (service accounts can't read a personal inbox).
+
+## Outlook on this PC (Outlook classic)
+**Connections → Microsoft → Outlook on this PC** (Windows desktop app). Hearth keeps a private, searchable copy of
+your Outlook (classic) mail and calendar on this computer: no sign-in, app registration or admin approval.
+- Pick **Inbox and Sent Items** or **All mail folders**, and how far back (1 year by default). **Include my calendar**
+  (on by default) keeps 30 days back to 90 days ahead. Hearth reads Outlook only while it's open and looks for new
+  mail every 15 minutes.
+- Tools: `mailbox_search` (words plus `from:`, `to:`, `subject:`, `folder:`, `after:`, `before:`, `is:unread`,
+  `has:attachment`, `in:sent`), `mailbox_read` (one email, or the whole thread), `mailbox_calendar`, `mailbox_event`,
+  `mailbox_free_time`, and `mailbox_draft`, which saves a reply or new email in Outlook Drafts after you approve it
+  (never sends). Each bot has an **Outlook on this PC** switch (off by default). Routines can start when **new mail
+  arrives in Outlook** (any `mailbox_search` filter) or **an Outlook event is coming up**.
+- **Only local models** (on by default): mail, calendar and chats that use them go only to models on this computer or
+  your network, not to cloud backup servers, chat apps, notifications or webhooks
+  ([details](docs/wiki/Admin-Security-and-Permissions.md#outlook-content-stays-on-local-models)).
+- Meeting notes recorded during an Outlook event take its subject and invitees, and the email assistant offers to
+  draft the follow-up.
+- **Calendar** in the rail shows the week with insights (meeting load, busiest day, focus time, invites to answer,
+  overlaps, back-to-back runs), an AI brief from the email assistant on request, and **Prep with Iris** on each event.
+- **Leave out messages marked** keeps mail and events with CUI, ITAR, Export Controlled and similar markings (subject,
+  text, attachment names, sensitivity label or an event's location) from ever being copied. Encrypted and
+  rights-protected messages are indexed by subject, sender and date only. Meeting join links and passcodes aren't kept.
+- The index isn't backed up; **Delete index** removes it.
 
 ## Show-and-learn
 **⚡ Skills → 🎬 Teach by showing.** Pick a browser (shared or a bot's own), click **Start recording**, do

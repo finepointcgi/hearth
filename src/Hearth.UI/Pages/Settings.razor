@@ -11,6 +11,7 @@
 @inject ImageGenService ImageGen
 @inject SpeechService Speech
 @inject ISpeechOutput SpeechOut
+@inject NaturalVoices NaturalVoicesWork
 @inject IJSRuntime JS
 
 <header class="topbar">
@@ -243,15 +244,125 @@
             <MudTextField Class="grow" Variant="Variant.Outlined" Margin="Margin.Dense" @bind-Value="_s.Voice.SttModel" Label="STT model" />
         </div>
         <div class="row">
-            <MudTextField Class="grow" Variant="Variant.Outlined" Margin="Margin.Dense" @bind-Value="_s.Voice.TtsUrl" Placeholder="http://localhost:8880 (Kokoro-FastAPI)" Label="Text-to-speech server (OpenAI-compatible, optional)" />
-            <MudTextField Variant="Variant.Outlined" Margin="Margin.Dense" @bind-Value="_s.Voice.TtsModel" Style="width:8rem" Label="TTS model" />
-            <MudTextField Variant="Variant.Outlined" Margin="Margin.Dense" @bind-Value="_s.Voice.TtsVoice" Style="width:8rem" Label="Voice" />
+            <MudTextField T="string" Class="grow" Variant="Variant.Outlined" Margin="Margin.Dense" Value="_s.Voice.TtsUrl" ValueChanged="TtsUrlChanged"
+                          Placeholder="http://localhost:8880 (Kokoro-FastAPI)" Label="Text-to-speech server (OpenAI-compatible, optional)" />
+            <MudTextField Variant="Variant.Outlined" Margin="Margin.Dense" @bind-Value="_s.Voice.TtsModel" Style="width:8rem" Label="TTS model" Disabled="@string.IsNullOrWhiteSpace(_s.Voice.TtsUrl)" />
         </div>
+        @if (string.IsNullOrWhiteSpace(_s.Voice.TtsUrl))
+        {
+            <div class="row">
+                <MudSelect T="string" Class="grow" Variant="Variant.Outlined" Margin="Margin.Dense" Dense="true" Label="Voice (on this device)" @bind-Value="SystemVoiceChoice"
+                           Disabled="@(_systemVoices is not { Count: > 0 })">
+                    <MudSelectItem Value="@("")">Default voice for @_s.Voice.Language</MudSelectItem>
+                    @if (!string.IsNullOrEmpty(_s.Voice.SystemVoice) && _systemVoices?.Any(v => v.Name == _s.Voice.SystemVoice) != true)
+                    {
+                        <MudSelectItem Value="@_s.Voice.SystemVoice">@_s.Voice.SystemVoice (not on this device: uses the default)</MudSelectItem>
+                    }
+                    @foreach (var v in OrderedVoices())
+                    {
+                        @* Windows and Edge names already say the language ("Microsoft Zira - English (United States)"). *@
+                        <MudSelectItem Value="@v.Name">@v.Name@(v.Name.Contains(" - ") || v.Name.Contains(v.Lang, StringComparison.OrdinalIgnoreCase) ? "" : $" ({v.Lang})")@(v.Local ? "" : " · online")</MudSelectItem>
+                    }
+                </MudSelect>
+                <MudIconButton Size="Size.Small" title="Look for voices again" aria-label="Look for voices again" OnClick="LoadVoices" Disabled="@_loadingVoices"><Icon Name="refresh-cw" /></MudIconButton>
+            </div>
+            <span class="muted small">
+                @(_systemVoices is null ? "Looking for voices…"
+                    : _systemVoices.Count == 0 ? "This device doesn't offer voices to read aloud with. Add a text-to-speech server above instead."
+                    : $"{_systemVoices.Count} voices on this device; ones for {_s.Voice.Language} come first. Voices marked online send the text to their provider to be spoken (Microsoft's online voices send it to Microsoft); the others speak on this device. In Windows, Settings → Time & language → Speech adds more voices.")
+            </span>
+        }
+        else
+        {
+            <div class="row">
+                @if (_serverVoices is { Count: > 0 })
+                {
+                    <MudSelect T="string" Class="grow" Variant="Variant.Outlined" Margin="Margin.Dense" Dense="true" Label="Voice" @bind-Value="_s.Voice.TtsVoice">
+                        @if (!_serverVoices.Contains(_s.Voice.TtsVoice)) { <MudSelectItem Value="@_s.Voice.TtsVoice">@_s.Voice.TtsVoice (not listed by the server)</MudSelectItem> }
+                        @foreach (var v in _serverVoices) { <MudSelectItem Value="@v">@NaturalVoices.Describe(v)</MudSelectItem> }
+                    </MudSelect>
+                }
+                else
+                {
+                    <MudTextField Class="grow" Variant="Variant.Outlined" Margin="Margin.Dense" @bind-Value="_s.Voice.TtsVoice" Label="Voice" />
+                }
+                <MudIconButton Size="Size.Small" title="Get the server's voices" aria-label="Get the server's voices" OnClick="LoadVoices" Disabled="@_loadingVoices"><Icon Name="refresh-cw" /></MudIconButton>
+            </div>
+            @if (_serverVoicesNote is not null) { <span class="muted small">@_serverVoicesNote</span> }
+        }
         <div class="row">
             <MudSwitch T="bool" Color="Color.Primary" @bind-Value="_s.Voice.AutoReadAloud" Class="check grow" Label="Read replies aloud automatically" />
             <MudButton Variant="Variant.Text" Color="Color.Primary" OnClick="TestVoice">🔊 Test voice</MudButton>
         </div>
         @if (_voiceTest is not null) { <MudAlert Severity="Severity.Error" Variant="Variant.Text" Dense="true" Class="hearth-alert error-box">@_voiceTest</MudAlert> }
+    </MudPaper>
+
+    <MudPaper Class="card" Elevation="0">
+        <h3>Natural voices</h3>
+        <p class="muted small">
+            Kokoro reads aloud in natural-sounding voices, on this computer. Hearth runs it in Docker, on your NVIDIA graphics
+            card when Docker can use one, and only this computer can reach it. Nothing is sent anywhere to be spoken.
+        </p>
+        @if (_kokoro is null)
+        {
+            <span class="muted small">Checking…</span>
+        }
+        else if (_kokoro.Problem is { } kokoroProblem)
+        {
+            <span class="muted small">⚠ @kokoroProblem</span>
+        }
+        else
+        {
+            var k = _kokoro;
+            <span class="small">
+                @if (NaturalVoicesWork.Working is not null)
+                {
+                    <text>Setting up natural voices. You can leave this page; it carries on.</text>
+                }
+                else if (k is { Installed: true, Running: true })
+                {
+                    <text>✅ Running on @(k.OnGpu ? "your graphics card" : "the processor") at @NaturalVoices.Url@(k.InUse || Same(_s.Voice.TtsUrl, NaturalVoices.Url) ? ". Hearth reads aloud with it." : ", but Hearth isn't using it yet.")</text>
+                }
+                else if (k.Installed)
+                {
+                    <text>⚠ Set up, but not running. Start Docker Desktop, or set it up again.</text>
+                }
+                else
+                {
+                    <text>Not set up.@(k.GpuAvailable ? " Docker can use your NVIDIA graphics card, so Kokoro will run on it." : "")</text>
+                }
+            </span>
+            @if (NaturalVoicesWork.Working is { } step)
+            {
+                <div class="row"><MudProgressCircular Size="Size.Small" Indeterminate="true" /><span class="small">@step…</span></div>
+            }
+            else
+            {
+                <div class="row">
+                    @if (k is not { Installed: true, Running: true })
+                    {
+                        <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="() => SetUpKokoro(k.GpuAvailable)">Set up natural voices</MudButton>
+                        @if (k.GpuAvailable) { <MudButton Variant="Variant.Text" Color="Color.Primary" OnClick="() => SetUpKokoro(false)">Without the graphics card</MudButton> }
+                    }
+                    else
+                    {
+                        @if (!Same(_s.Voice.TtsUrl, NaturalVoices.Url)) { <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="UseKokoro">Use Kokoro</MudButton> }
+                        @if (k.GpuAvailable && !k.OnGpu) { <MudButton Variant="Variant.Text" Color="Color.Primary" OnClick="() => SetUpKokoro(true)">Move to the graphics card</MudButton> }
+                    }
+                    @if (k.Installed)
+                    {
+                        <span class="spacer"></span>
+                        <MudButton Variant="Variant.Text" Color="Color.Error" OnClick="() => RemoveKokoro(false)">Remove</MudButton>
+                        <MudButton Variant="Variant.Text" Color="Color.Error" OnClick="() => RemoveKokoro(true)">Remove and delete the download</MudButton>
+                    }
+                </div>
+            }
+            <span class="muted small">
+                Setting up downloads Kokoro-FastAPI from GitHub's container registry once: about 4.6 GB for the graphics-card
+                version, 1.5 GB for the other. It starts whenever Docker Desktop does.
+            </span>
+        }
+        @if (_kokoroError is not null) { <MudAlert Severity="Severity.Error" Variant="Variant.Text" Dense="true" Class="hearth-alert error-box">@_kokoroError</MudAlert> }
     </MudPaper>
 
     <MudPaper Class="card" Elevation="0">
@@ -264,8 +375,27 @@
                 <MudButton Variant="Variant.Text" Color="Color.Primary" OnClick="SetUpTranscription" Disabled="@(_settingUp is not null)">@(_settingUp ?? "Set up local transcription")</MudButton>
             }
         </div>
-        <span class="muted small">Setting up installs whisper.cpp with Homebrew and downloads an English speech model (about 148 MB) into Hearth's data folder.</span>
+        @if (_setupError is not null) { <MudAlert Severity="Severity.Error" Variant="Variant.Text" Dense="true" Class="hearth-alert error-box">@_setupError</MudAlert> }
+        <span class="muted small">
+            @if (OperatingSystem.IsWindows())
+            {
+                @:Setting up downloads whisper.cpp (9 MB) and ffmpeg (115 MB) from their official GitHub releases and an English speech model (148 MB) into Hearth's data folder, and checks each one against a pinned SHA-256 checksum. Nothing is installed system-wide and no admin rights are needed.
+            }
+            else if (OperatingSystem.IsMacOS())
+            {
+                @:Setting up installs whisper.cpp with Homebrew and downloads an English speech model (148 MB) into Hearth's data folder, checked against a pinned SHA-256 checksum.
+            }
+            else
+            {
+                @:Setting up downloads an English speech model (148 MB) into Hearth's data folder. Install ffmpeg and whisper.cpp (whisper-cli) yourself first.
+            }
+        </span>
     </MudPaper>
+    }
+    @if (Show("notes"))
+    {
+    <ObsidianCard />
+    <MeetingsCard />
     }
     @if (Show("accounts"))
     {
@@ -319,7 +449,8 @@
     private IReadOnlyList<TabBar.Item> SettingsTabs =>
     [
         new("models", "Models", "server"), new("web", "Web and images", "globe"), new("appearance", "Appearance", "palette"),
-        new("voice", "Voice", "mic"), new("daily", "Daily", "clock"), new("data", "Data", "hard-drive-download"),
+        new("voice", "Voice", "mic"), new("notes", "Notes and meetings", "book-open"), new("daily", "Daily", "clock"),
+        new("data", "Data", "hard-drive-download"),
         .. Services.GetService<AccountStore>() is null ? Array.Empty<TabBar.Item>() : [new("accounts", "Accounts", "users")],
     ];
 
@@ -346,6 +477,8 @@
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
+        if (Show("voice") && _s is not null && _systemVoices is null && !_loadingVoices) _ = LoadVoices();
+        if (Show("voice") && _kokoro is null && !_kokoroChecking) _ = CheckKokoro();
         var query = Searching ? _query.Trim() : "";
         if (query == (_searched ?? "")) return;
         _searched = query;
@@ -362,6 +495,7 @@
     public override void Dispose()
     {
         base.Dispose();
+        NaturalVoicesWork.Changed -= OnKokoroChanged;
         _ = StopSearch();
         _self?.Dispose();
     }
@@ -377,17 +511,18 @@
     private readonly Dictionary<string, (bool ok, string msg)> _tests = [];
 
     private (bool ready, string how)? _transcription;
-    private string? _settingUp;
+    private string? _settingUp, _setupError;
 
     private async Task SetUpTranscription()
     {
+        _setupError = null;
         try
         {
             var progress = new Progress<string>(m => { _settingUp = m; InvokeAsync(StateHasChanged); });
             _settingUp = "Starting…";
             await Transcriber.SetUpLocalAsync(HttpFactory, progress, CancellationToken.None);
         }
-        catch (Exception ex) { _voiceTest = ex.Message; }
+        catch (Exception ex) { _setupError = ex.Message; }
         finally
         {
             _settingUp = null;
@@ -395,8 +530,12 @@
         }
     }
 
+    /// <summary>Opens on this tab (e.g. settings?tab=notes from a bot's abilities).</summary>
+    [SupplyParameterFromQuery(Name = "tab")] public string? Tab { get; set; }
+
     protected override async Task OnInitializedAsync()
     {
+        if (Tab is { Length: > 0 } t && SettingsTabs.Any(x => x.Id == t)) _tab = t;
         _transcription = await Transcriber.StatusAsync();
         _s = SettingsCopy.Of(await Store.GetAsync());
         _s.ActiveProviderId ??= _s.ActiveProvider.Id;
@@ -419,6 +558,128 @@
             if (string.IsNullOrWhiteSpace(_s.ImageGen.Model) && _imageModels.Count > 0) _s.ImageGen.Model = _imageModels[0];
         }
         catch (Exception ex) { _imageTest = ex.Message; }
+    }
+
+    private List<SystemVoice>? _systemVoices;
+    private List<string>? _serverVoices;
+    private string? _serverVoicesNote, _serverVoicesFor;
+    private bool _loadingVoices;
+
+    /// <summary>The picked system voice; "" is the language's default.</summary>
+    private string SystemVoiceChoice
+    {
+        get => _s?.Voice.SystemVoice ?? "";
+        set { if (_s is not null) _s.Voice.SystemVoice = string.IsNullOrEmpty(value) ? null : value; }
+    }
+
+    /// <summary>Voices for the chosen language first, then the same language elsewhere, then the rest; local ones before online ones.</summary>
+    private IEnumerable<SystemVoice> OrderedVoices()
+    {
+        var lang = _s?.Voice.Language ?? "en-US";
+        var main = lang.Split('-')[0];
+        return (_systemVoices ?? []).OrderBy(v => v.Lang.Replace('_', '-').Equals(lang, StringComparison.OrdinalIgnoreCase) ? 0
+                : v.Lang.StartsWith(main, StringComparison.OrdinalIgnoreCase) ? 1 : 2)
+            .ThenBy(v => v.Local ? 0 : 1).ThenBy(v => v.Name, StringComparer.OrdinalIgnoreCase);
+    }
+
+    private NaturalVoicesStatus? _kokoro;
+    private bool _kokoroChecking, _kokoroSubscribed;
+    private string? _kokoroError;
+
+    private static bool Same(string? a, string b) => a is not null && a.Trim().TrimEnd('/').Equals(b, StringComparison.OrdinalIgnoreCase);
+
+    private async Task CheckKokoro()
+    {
+        if (_kokoroChecking) return;
+        _kokoroChecking = true;
+        if (!_kokoroSubscribed) { NaturalVoicesWork.Changed += OnKokoroChanged; _kokoroSubscribed = true; }
+        try { _kokoro = await NaturalVoicesWork.StatusAsync(); }
+        catch (Exception ex) { _kokoro = new NaturalVoicesStatus(ex.Message, false, false, false, false, false); }
+        finally
+        {
+            _kokoroChecking = false;
+            try { await InvokeAsync(StateHasChanged); } catch (ObjectDisposedException) { }
+        }
+    }
+
+    private void OnKokoroChanged() => _ = InvokeAsync(StateHasChanged);
+
+    /// <summary>Downloads and starts Kokoro, makes it the voice (here too, so Save keeps it), and lists its voices.</summary>
+    private async Task SetUpKokoro(bool gpu)
+    {
+        _kokoroError = null;
+        try
+        {
+            await NaturalVoicesWork.SetUpAsync(gpu);
+            var saved = (await Store.GetAsync()).Voice;
+            _s!.Voice.TtsUrl = saved.TtsUrl;
+            _s.Voice.TtsModel = saved.TtsModel;
+            _s.Voice.TtsVoice = saved.TtsVoice;
+            await LoadVoices();
+        }
+        catch (Exception ex) when (ex is InvalidOperationException or OperationCanceledException) { _kokoroError = ex.Message; }
+        await CheckKokoro();
+    }
+
+    /// <summary>Points Hearth at the Kokoro that's already running (saved with Save).</summary>
+    private async Task UseKokoro()
+    {
+        _s!.Voice.TtsUrl = NaturalVoices.Url;
+        _s.Voice.TtsModel = "kokoro";
+        if (!System.Text.RegularExpressions.Regex.IsMatch(_s.Voice.TtsVoice, "^[a-z]{2}_[a-z]+$")) _s.Voice.TtsVoice = NaturalVoices.DefaultVoice;
+        await LoadVoices();
+    }
+
+    private async Task RemoveKokoro(bool deleteDownload)
+    {
+        _kokoroError = null;
+        try
+        {
+            await NaturalVoicesWork.RemoveAsync(deleteDownload);
+            if (Same(_s!.Voice.TtsUrl, NaturalVoices.Url)) _s.Voice.TtsUrl = null;
+            await LoadVoices();
+        }
+        catch (Exception ex) when (ex is InvalidOperationException or OperationCanceledException) { _kokoroError = ex.Message; }
+        await CheckKokoro();
+    }
+
+    /// <summary>A new TTS server address: its voices replace the device's.</summary>
+    private async Task TtsUrlChanged(string? url)
+    {
+        if (_s is null) return;
+        _s.Voice.TtsUrl = url;
+        await LoadVoices();
+    }
+
+    /// <summary>The device's system voices, and the TTS server's voices when one is set.</summary>
+    private async Task LoadVoices()
+    {
+        if (_s is null || _loadingVoices) return;
+        _loadingVoices = true;
+        try
+        {
+            try { _systemVoices = await BrowserSpeechOutput.VoicesAsync(JS); }
+            catch (Exception ex) when (ex is JSException or JSDisconnectedException or InvalidOperationException) { _systemVoices ??= []; }
+            var url = _s.Voice.TtsUrl?.Trim();
+            if (string.IsNullOrEmpty(url)) { _serverVoices = null; _serverVoicesNote = null; _serverVoicesFor = null; }
+            else
+            {
+                _serverVoicesFor = url;
+                try
+                {
+                    var voices = await Speech.VoicesAsync(_s.Voice, CancellationToken.None);
+                    if (_serverVoicesFor != url) return;
+                    _serverVoices = voices?.ToList();
+                    _serverVoicesNote = voices is null ? "This server doesn't list its voices: type the voice's name." : $"{voices.Count} voices on this server.";
+                }
+                catch (InvalidOperationException ex) { _serverVoices = null; _serverVoicesNote = ex.Message + " Type the voice's name, or check the address."; }
+            }
+        }
+        finally
+        {
+            _loadingVoices = false;
+            try { await InvokeAsync(StateHasChanged); } catch (ObjectDisposedException) { }
+        }
     }
 
     private async Task TestVoice()

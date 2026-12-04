@@ -1,0 +1,302 @@
+@page "/calendar"
+@using Hearth.Core.Services.Mail
+@inherits StatefulComponent
+@inject OutlookMailIndex Index
+@inject CalendarInsights Insights
+@inject ConversationStore Conversations
+@inject NavigationManager Nav
+
+<header class="topbar">
+    <MudIconButton Size="Size.Small" Class="only-mobile" title="Menu" aria-label="Menu" OnClick="OpenSidebar"><Icon Name="panel-left" /></MudIconButton>
+    <h2 class="topbar-title">Calendar</h2>
+    <span class="spacer"></span>
+    @if (_problem is null)
+    {
+        <MudIconButton Size="Size.Small" title="Previous week" aria-label="Previous week" OnClick="() => Go(-7)" Disabled="@(_start.AddDays(-7) < _first)"><Icon Name="chevron-left" /></MudIconButton>
+        <MudButton Variant="Variant.Text" Size="Size.Small" Class="cal-today" OnClick="ThisWeek" Disabled="@(_start == CalendarInsights.WeekStart(Today))">This week</MudButton>
+        <MudIconButton Size="Size.Small" title="Next week" aria-label="Next week" OnClick="() => Go(7)" Disabled="@(_start.AddDays(7) > _last)"><Icon Name="chevron-right" /></MudIconButton>
+        <MudIconButton Size="Size.Small" title="Read the calendar again" aria-label="Read the calendar again" OnClick="Refresh" Disabled="@_refreshing"><Icon Name="refresh-cw" /></MudIconButton>
+    }
+</header>
+
+<div class="settings calendar">
+    @if (_problem is not null)
+    {
+        <MudPaper Class="card" Elevation="0">
+            <h3>Your Outlook calendar</h3>
+            <p class="muted">@_problem</p>
+            @if (_canSetUp) { <div class="row"><MudButton Variant="Variant.Filled" Color="Color.Primary" Href="connections?tab=microsoft">Set up Outlook on this PC</MudButton></div> }
+        </MudPaper>
+    }
+    else
+    {
+        var f = _facts;
+        <div class="row cal-range">
+            <h3 class="grow">@RangeTitle</h3>
+            <span class="muted small">@(_refreshing ? "Reading your calendar…" : _lastRead is { } read ? $"Calendar last read {read:MMM d, h:mm tt}" : "")</span>
+        </div>
+
+        @if (f is not null)
+        {
+            <div class="cal-tiles">
+                <div class="cal-tile">
+                    <span class="cal-tile-label">Meetings</span>
+                    <b>@CalendarInsights.Hours(f.MeetingTime)</b>
+                    <span class="muted small">of @CalendarInsights.Hours(f.WorkTime) working hours · @f.Meetings meeting@(f.Meetings == 1 ? "" : "s")</span>
+                </div>
+                <div class="cal-tile">
+                    <span class="cal-tile-label">Busiest day</span>
+                    <b>@(f.Busiest is { } b ? b.Day.ToString("dddd") : "—")</b>
+                    <span class="muted small">@(f.Busiest is { } b2 ? $"{CalendarInsights.Hours(b2.Meetings)} in {b2.Count} event{(b2.Count == 1 ? "" : "s")}" : "No meetings")</span>
+                </div>
+                <div class="cal-tile">
+                    <span class="cal-tile-label">Focus time</span>
+                    <b>@(_start.AddDays(7) <= Today ? "—" : CalendarInsights.Hours(f.FocusTime))</b>
+                    <span class="muted small">@(_start.AddDays(7) <= Today ? "This week is over" : $"{f.Focus.Count} open block{(f.Focus.Count == 1 ? "" : "s")} of {CalendarInsights.FocusMinutes} min or more, 9 to 5")</span>
+                </div>
+                <div class="cal-tile @(f.Unanswered.Count > 0 ? "warn" : "")">
+                    <span class="cal-tile-label">To answer</span>
+                    <b>@f.Unanswered.Count</b>
+                    <span class="muted small">upcoming invite@(f.Unanswered.Count == 1 ? "" : "s") you haven't answered</span>
+                </div>
+                <div class="cal-tile @(f.Overlaps.Count > 0 ? "warn" : "")">
+                    <span class="cal-tile-label">Overlaps</span>
+                    <b>@f.Overlaps.Count</b>
+                    <span class="muted small">pair@(f.Overlaps.Count == 1 ? "" : "s") of meetings at the same time</span>
+                </div>
+                <div class="cal-tile">
+                    <span class="cal-tile-label">Back to back</span>
+                    <b>@f.BackToBack.Count</b>
+                    <span class="muted small">run@(f.BackToBack.Count == 1 ? "" : "s") with no break between meetings</span>
+                </div>
+            </div>
+        }
+
+        <MudPaper Class="card cal-brief" Elevation="0">
+            <div class="row">
+                <Icon Name="sparkles" Size="18" />
+                <h3 class="grow">AI brief</h3>
+                <MudButton Variant="@(_brief is null ? Variant.Filled : Variant.Text)" Color="Color.Primary" Size="Size.Small" OnClick="WriteBrief"
+                           Disabled="@(_writing || _briefProblem is not null || _events.Count == 0)">@(_writing ? "Writing…" : _brief is null ? "Write brief" : "Write again")</MudButton>
+            </div>
+            @if (_briefProblem is not null)
+            {
+                <span class="muted small">⚠ @_briefProblem</span>
+                @if (_writer is not null) { <a class="small" href="bots/@_writer.Id">Change @_writer.Name's model</a> }
+            }
+            else if (_writing)
+            {
+                <div class="row"><MudProgressCircular Size="Size.Small" Indeterminate="true" /><span class="muted small">@(_writer?.Name ?? "Hearth") is reading the week…</span></div>
+            }
+            else if (_brief is { } brief)
+            {
+                <div class="md"><Markdown Text="@brief.Text" /></div>
+                <span class="muted small">Written by AI from your calendar on this PC (@brief.Model on @brief.Server, @brief.At.ToString("h:mm tt")). Check before relying on it.</span>
+            }
+            else
+            {
+                <span class="muted small">
+                    @(_writer?.Name ?? "Hearth") reads this week's events and the numbers above, and says what to prepare for, what to decide
+                    and where to keep focus time.@(State.Settings.OutlookMail.LocalModelsOnly ? " It runs on a local model." : "")
+                </span>
+            }
+            @if (_briefError is not null) { <MudAlert Severity="Severity.Error" Variant="Variant.Text" Dense="true" Class="hearth-alert error-box">@_briefError</MudAlert> }
+        </MudPaper>
+
+        <div class="cal-week" role="list" aria-label="@RangeTitle">
+            @for (var d = 0; d < 7; d++)
+            {
+                var day = _start.AddDays(d);
+                var load = f?.Days.FirstOrDefault(x => x.Day == day);
+                var dayEvents = EventsOn(day);
+                <section class="cal-day @(day == Today ? "today" : "") @(day < Today ? "past" : "")" role="listitem" aria-label="@day.ToString("dddd, MMMM d")">
+                    <header class="cal-day-head">
+                        <span class="cal-dow">@day.ToString("ddd")</span>
+                        <span class="cal-date">@day.ToString("MMM d")</span>
+                        @if (load is { } l && l.Meetings > TimeSpan.Zero)
+                        {
+                            <span class="cal-load" title="@($"{CalendarInsights.Hours(l.Meetings)} of meetings")">
+                                <span style="width:@(Math.Min(100, (int)(l.Meetings.TotalHours / 8 * 100)))%"></span>
+                            </span>
+                            <span class="muted small">@CalendarInsights.Hours(l.Meetings)</span>
+                        }
+                    </header>
+                    @if (dayEvents.Count == 0) { <span class="muted small cal-free">Nothing scheduled</span> }
+                    @foreach (var e in dayEvents)
+                    {
+                        var ev = e;
+                        var open = _open == ev.Id;
+                        <button type="button" class="cal-event @Flags(ev)" aria-expanded="@open" @onclick="() => _open = open ? null : ev.Id">
+                            <span class="cal-time">@(ev.AllDay ? "All day" : ev.Start.ToString("h:mm tt"))</span>
+                            <span class="cal-subject">@(ev.Subject.Length == 0 ? "(no subject)" : ev.Subject)</span>
+                            <span class="cal-badges">
+                                @if (_overlaps.Contains(ev.Id)) { <span class="cal-badge danger" title="Overlaps another meeting">overlap</span> }
+                                @if (_noBreak.Contains(ev.Id)) { <span class="cal-badge warn" title="Starts as the meeting before it ends">no break</span> }
+                                @if (ev.Meeting && ev.Response == 5 && !ev.Cancelled && ev.End > DateTimeOffset.Now) { <span class="cal-badge warn" title="You haven't answered">answer</span> }
+                                @if (ev.Response == 2) { <span class="cal-badge" title="You said tentative">tentative</span> }
+                                @if (ev.Cancelled) { <span class="cal-badge" title="Cancelled">cancelled</span> }
+                                @if (ev.Response == 4) { <span class="cal-badge" title="You declined">declined</span> }
+                                @if (ev.Online) { <span class="cal-badge" title="Online meeting">online</span> }
+                            </span>
+                        </button>
+                        @if (open)
+                        {
+                            <div class="cal-detail">
+                                <div class="cal-full">@CalendarText.Full(ev, 3000)</div>
+                                <div class="row">
+                                    @if (_writer is not null && _briefProblem is null)
+                                    {
+                                        <MudButton Variant="Variant.Outlined" Color="Color.Primary" Size="Size.Small" OnClick="() => Prep(ev)">Prep with @_writer.Name</MudButton>
+                                    }
+                                    <span class="muted small grow">Event e@(ev.Id). Join links and passcodes aren't kept; join from Outlook.</span>
+                                </div>
+                            </div>
+                        }
+                    }
+                </section>
+            }
+        </div>
+        <span class="muted small">
+            From Outlook (classic) on this computer, @OutlookMailIndex.CalendarDaysBack days back to @OutlookMailIndex.CalendarDaysAhead days ahead,
+            read while Outlook is open. Events with markings you leave out aren't shown. Overlaps, back-to-back runs and focus
+            time count meetings shown as busy, tentative or out of office, and leave out declined and cancelled ones.
+        </span>
+    }
+</div>
+
+@code {
+    private DateOnly Today => DateOnly.FromDateTime(DateTime.Now);
+    private DateOnly _start, _first, _last;
+    private List<EventRecord> _events = [];
+    private CalendarFacts? _facts;
+    private HashSet<long> _overlaps = [], _runs = [], _noBreak = [];
+    private CalendarBrief? _brief;
+    private Bot? _writer;
+    private long? _open;
+    private bool _refreshing, _writing, _canSetUp;
+    private string? _problem, _briefProblem, _briefError;
+    private DateTimeOffset? _lastRead;
+    private CancellationTokenSource? _cts;
+
+    private string RangeTitle
+    {
+        get
+        {
+            var end = _start.AddDays(6);
+            return _start.Month == end.Month ? $"{_start:MMMM d}–{end:d, yyyy}" : $"{_start:MMM d}–{end:MMM d, yyyy}";
+        }
+    }
+
+    protected override async Task OnInitializedAsync()
+    {
+        _start = CalendarInsights.WeekStart(Today);
+        _first = CalendarInsights.WeekStart(Today.AddDays(-OutlookMailIndex.CalendarDaysBack));
+        _last = CalendarInsights.WeekStart(Today.AddDays(OutlookMailIndex.CalendarDaysAhead));
+        var o = State.Settings.OutlookMail;
+        _problem = Index.Problem() ?? (!o.Enabled ? "Turn on Outlook on this PC to see your Outlook (classic) calendar here, with insights about your week."
+            : !o.Calendar ? "Turn on Include my calendar under Outlook on this PC to see it here." : null);
+        _canSetUp = Index.Problem() is null;
+        if (_problem is not null) return;
+        _writer = await Insights.WriterAsync();
+        _briefProblem = await Insights.ProblemAsync();
+        await LoadAsync();
+        _ = RefreshInBackground();
+    }
+
+    private async Task LoadAsync()
+    {
+        var from = new DateTimeOffset(_start.ToDateTime(TimeOnly.MinValue));
+        var to = new DateTimeOffset(_start.AddDays(7).ToDateTime(TimeOnly.MinValue));
+        _events = await Index.EventsAsync(from, to, null, 500);
+        _facts = CalendarInsights.Facts(_events, _start, 7, DateTimeOffset.Now);
+        _overlaps = _facts.OverlapIds;
+        _runs = _facts.BackToBackIds;
+        // In a back-to-back run, every meeting after the first starts with no break.
+        _noBreak = _facts.BackToBack.SelectMany(r => r.Events.Skip(1).Select(e => e.Id)).ToHashSet();
+        _brief = Insights.Cached(_events, _start);
+        _lastRead = (await Index.StatusAsync()).CalendarSync;
+    }
+
+    /// <summary>Reads the calendar again when that was a while ago (a few seconds), then shows what changed.</summary>
+    private async Task RefreshInBackground()
+    {
+        _refreshing = true;
+        await InvokeAsync(StateHasChanged);
+        try
+        {
+            await Index.RefreshCalendarAsync(TimeSpan.FromSeconds(30), CancellationToken.None);
+            await LoadAsync();
+        }
+        catch (Exception) { /* the copy already shown stays */ }
+        finally
+        {
+            _refreshing = false;
+            try { await InvokeAsync(StateHasChanged); } catch (ObjectDisposedException) { }
+        }
+    }
+
+    private Task Refresh() => RefreshInBackground();
+
+    private async Task Go(int days)
+    {
+        _start = _start.AddDays(days);
+        _open = null;
+        _briefError = null;
+        await LoadAsync();
+    }
+
+    private async Task ThisWeek()
+    {
+        _start = CalendarInsights.WeekStart(Today);
+        _open = null;
+        await LoadAsync();
+    }
+
+    private List<EventRecord> EventsOn(DateOnly day)
+    {
+        var a = new DateTimeOffset(day.ToDateTime(TimeOnly.MinValue));
+        var b = new DateTimeOffset(day.AddDays(1).ToDateTime(TimeOnly.MinValue));
+        // An all-day event ends at midnight after its last day; a timed one shows on each day it touches.
+        return _events.Where(e => e.Start < b && e.End > a && !(e.AllDay && e.End == a))
+            .OrderByDescending(e => e.AllDay).ThenBy(e => e.Start).ToList();
+    }
+
+    private string Flags(EventRecord e) => string.Join(' ', new[]
+    {
+        e.Cancelled || e.Response == 4 ? "off" : null,
+        e.Response == 2 || e.Busy == 1 ? "tentative" : null,
+        _overlaps.Contains(e.Id) ? "overlap" : null,
+        _runs.Contains(e.Id) ? "run" : null,
+        e.AllDay ? "allday" : null,
+        e.End < DateTimeOffset.Now ? "done" : null,
+    }.Where(x => x is not null));
+
+    private async Task WriteBrief()
+    {
+        _briefError = null;
+        _writing = true;
+        _cts?.Cancel();
+        _cts = new CancellationTokenSource();
+        try { _brief = await Insights.WriteAsync(_events, _start, 7, _cts.Token); }
+        catch (OperationCanceledException) { _briefError = "Stopped: the model took too long. Try again, or pick a faster model."; }
+        catch (Exception ex) { _briefError = ex.Message; }
+        finally { _writing = false; }
+    }
+
+    /// <summary>Opens the email assistant's chat with a meeting-prep request filled in.</summary>
+    private async Task Prep(EventRecord e)
+    {
+        if (_writer is null) return;
+        var conv = await Conversations.GetOrCreateDirectAsync(_writer);
+        var draft = $"Prep me for “{(e.Subject.Length == 0 ? "(no subject)" : e.Subject)}” on {e.Start:dddd, MMMM d, h:mm tt} (event e{e.Id}): read it, search my mail about it, and tell me what's open, what I owe and what others owe.";
+        Nav.NavigateTo($"c/{conv.Id}?draft={Uri.EscapeDataString(draft)}");
+    }
+
+    private void OpenSidebar() { State.SidebarOpen = true; State.NotifyChanged(); }
+
+    public override void Dispose()
+    {
+        _cts?.Cancel();
+        base.Dispose();
+    }
+}

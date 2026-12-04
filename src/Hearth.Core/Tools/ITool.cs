@@ -23,6 +23,8 @@ public sealed class ToolContext
     public required AppSettings Settings { get; init; }
     public required ILlmClient Client { get; init; }
     public required string Model { get; init; }
+    /// <summary>The model server this reply runs on first (backups may take over if it can't be reached).</summary>
+    public ProviderProfile? Server { get; init; }
     /// <summary>The bot replying, if this is a bot chat.</summary>
     public Bot? Bot { get; init; }
     /// <summary>Nesting depth of bot-to-bot calls (0 = answering the user).</summary>

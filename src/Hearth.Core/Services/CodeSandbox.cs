@@ -57,6 +57,12 @@ public sealed class CodeSandbox : IDisposable
     /// <summary>Code runs in the sandbox (and so needs no approval) when it's on and Docker is installed.</summary>
     public bool Active(AppSettings s) => s.Tools.Sandbox.Enabled && _platform.CanUseComputer && DockerPath is not null;
 
+    /// <summary>
+    /// Code runs in the sandbox for <paramref name="bot"/>: the sandbox is on and installed, and the bot isn't set to run
+    /// commands on this computer.
+    /// </summary>
+    public bool ActiveFor(AppSettings s, Bot? bot) => Active(s) && bot?.Abilities.Commands != CommandTarget.ThisComputer;
+
     /// <summary>Is Docker running? (For the settings page.)</summary>
     public async Task<string?> ProblemAsync(CancellationToken ct = default)
     {
@@ -188,7 +194,8 @@ public sealed class CodeSandbox : IDisposable
 
     private static string Last(string s) => s.Trim().Split('\n').LastOrDefault()?.Trim() ?? "";
 
-    private async Task<SandboxResult> DockerAsync(IEnumerable<string> args, string? stdin, TimeSpan timeout, CancellationToken ct)
+    /// <summary>Runs one docker command (also used to set up natural voices).</summary>
+    public async Task<SandboxResult> DockerAsync(IEnumerable<string> args, string? stdin, TimeSpan timeout, CancellationToken ct)
     {
         var psi = new ProcessStartInfo(DockerPath!)
         {

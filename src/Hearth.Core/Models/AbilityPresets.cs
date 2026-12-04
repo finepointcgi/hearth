@@ -12,9 +12,14 @@ public static class AbilityPresets
     public static readonly IReadOnlyList<Preset> All =
     [
         new("safe-home", "Safe Home",
-            "Searches the web, reads your documents, keeps your calendar and makes pictures. No email, files, code, other apps or screen.",
-            a => Set(a, web: true, browser: false, files: false, code: false, computer: false, images: true, documents: true, skills: true,
-                bots: true, mcp: false, sheets: false, gmail: false, calendar: true, microsoft: false, docs: false, contacts: false)),
+            "Searches the web, reads your documents, keeps your calendar and makes pictures. No email, files, code, other apps, screen or recording.",
+            a =>
+            {
+                Set(a, web: true, browser: false, files: false, code: false, computer: false, images: true, documents: true, skills: true,
+                    bots: true, mcp: false, sheets: false, gmail: false, calendar: true, microsoft: false, docs: false, contacts: false);
+                a.MeetingNotes = false;
+                a.OutlookClassic = false;
+            }),
         new("careful-work", "Careful Work",
             "Adds the browser, files, email, Google and Microsoft apps, contacts and connected tools. Code edits ask first; no control of your screen.",
             a =>
@@ -54,13 +59,26 @@ public static class AbilityPresets
         if (a.WebSearch) can.Add("search the web");
         if (a.Browser) can.Add("browse websites");
         if (a.Gmail || a.Microsoft365) can.Add("read and write email (sending asks you first)");
+        if (a.OutlookClassic) can.Add("search your Outlook email and calendar on this computer");
         if (a.Calendar || a.Microsoft365) can.Add("see and change your calendar");
         if (a.Contacts) can.Add("look up your contacts");
         if (a.Documents) can.Add("read your documents");
         if (a.GoogleDocs || a.GoogleSheets) can.Add("use Google Docs, Drive and Sheets");
         if (a.Files) can.Add("read and write files in its workspace");
-        if (a.Code) can.Add(a.CodeMode == CodePermissionMode.AcceptEdits ? "run code and edit projects" : "run code and edit projects (asking first)");
+        if (a.Code)
+        {
+            can.Add(a.Commands == CommandTarget.ThisComputer ? "run commands on this computer (asking first)" : "run code in the sandbox");
+            if (!string.IsNullOrWhiteSpace(a.ProjectFolder))
+                can.Add(a.CodeMode switch
+                {
+                    CodePermissionMode.Plan => $"read files in {a.ProjectFolder.Trim()}",
+                    CodePermissionMode.AcceptEdits => $"read and change files in {a.ProjectFolder.Trim()}",
+                    _ => $"read and change files in {a.ProjectFolder.Trim()} (changes ask first)",
+                });
+        }
         if (a.ComputerUse) can.Add(a.Desktop == DesktopTarget.Sandbox ? "use a private sandbox desktop" : "use your computer's screen and keyboard");
+        if (a.Obsidian) can.Add(string.IsNullOrWhiteSpace(a.ObsidianVault) ? "use the team's Obsidian notes" : "use its own Obsidian vault");
+        if (a.MeetingNotes) can.Add("record meetings on this computer and write notes");
         if (a.Images) can.Add("make pictures");
         if (a.MessageBots) can.Add("hand work to other bots");
         if (a.Mcp) can.Add("use connected tools");
@@ -68,7 +86,7 @@ public static class AbilityPresets
         if (memory) can.Add("remember things about you");
 
         var cannot = new List<string>();
-        if (!a.Gmail && !a.Microsoft365) cannot.Add("email");
+        if (!a.Gmail && !a.Microsoft365 && !a.OutlookClassic) cannot.Add("email");
         if (!a.Browser) cannot.Add("the browser");
         if (!a.Code) cannot.Add("code");
         if (!a.ComputerUse) cannot.Add("your screen");

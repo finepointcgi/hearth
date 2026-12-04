@@ -131,6 +131,12 @@ public sealed class Conversation
     public bool Pinned { get; set; }
     /// <summary>Empty = plain Hearth chat; one id = direct chat with a bot; 2–6 = group chat.</summary>
     public List<string> BotIds { get; set; } = [];
+    /// <summary>
+    /// Has had content from Outlook on this PC (or a bot's answer built on it). Once set it stays set: the chat is kept
+    /// to local models, out of chat search and chat apps, and nothing is learned from it automatically
+    /// (<see cref="Services.Mail.OutlookPrivacy"/>).
+    /// </summary>
+    public bool HasOutlookContent { get; set; }
     /// <summary>Set when a bot posts here on its own (routines, bot-to-bot messages).</summary>
     public bool Unread { get; set; }
     /// <summary>Set while a reply is being worked on, so a restart can pick it up again.</summary>

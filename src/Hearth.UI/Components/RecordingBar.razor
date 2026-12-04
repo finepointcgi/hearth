@@ -1,0 +1,100 @@
+@using Hearth.Core.Services.Meetings
+@implements IDisposable
+@inject MeetingRecorder Recorder
+
+@* Shown on every page while a meeting is being recorded or its notes are being written, so it's never unclear that the
+   computer is listening. *@
+@if (Recorder.Recording is { } r)
+{
+    <div class="rec-bar recording" role="status" aria-live="polite">
+        <span class="rec-dot" aria-hidden="true"></span>
+        <b>Recording</b>
+        <input class="rec-title" value="@r.Title" aria-label="Meeting title" @onchange="Rename" />
+        <span class="rec-time" title="@r.Sources">@Clock(Recorder.Elapsed)</span>
+        @if (Recorder.Level is { } level)
+        {
+            <span class="rec-meter" title="Sound level" aria-hidden="true"><span style="width:@(Math.Round(Math.Min(1, Math.Sqrt(level)) * 100))%"></span></span>
+        }
+        <span class="rec-note muted small">@(r.Microphone ? "Computer audio and microphone" : "Computer audio only") · let everyone know they're being recorded</span>
+        @if (Recorder.CaptureError is { } err) { <span class="tiny-error">@err</span> }
+        <span class="spacer"></span>
+        @if (_confirmDiscard)
+        {
+            <span class="small">Delete this recording?</span>
+            <MudButton Variant="Variant.Outlined" Color="Color.Error" Size="Size.Small" OnClick="Discard">Delete</MudButton>
+            <MudButton Variant="Variant.Text" Size="Size.Small" OnClick="() => _confirmDiscard = false">Keep</MudButton>
+        }
+        else
+        {
+            <MudButton Variant="Variant.Text" Size="Size.Small" OnClick="() => _confirmDiscard = true">Discard</MudButton>
+            <MudButton Variant="Variant.Filled" Color="Color.Error" Size="Size.Small" OnClick="Stop" Disabled="@_busy">■ Stop and write notes</MudButton>
+        }
+    </div>
+}
+else if (Recorder.Working is { } step)
+{
+    <div class="rec-bar working" role="status" aria-live="polite">
+        <MudProgressCircular Size="Size.Small" Indeterminate="true" />
+        <span>Writing meeting notes: @step…</span>
+    </div>
+}
+else if (Recorder.Last is { } last && last.At > _dismissedAt)
+{
+    <div class="rec-bar @(last.Ok ? "done" : "failed")" role="status">
+        <span>@(last.Ok ? "📝" : "⚠") <b>@last.Title</b>: @last.Message</span>
+        <span class="spacer"></span>
+        @if (last.Ok) { <a class="mud-button-root" href="meetings/@last.MeetingId" @onclick="() => _dismissedAt = DateTimeOffset.Now">View notes</a> }
+        @if (last.OpenUri is { } uri) { <a class="mud-button-root" href="@uri">Open in Obsidian</a> }
+        @if (!last.Ok) { <MudButton Variant="Variant.Text" Color="Color.Primary" Size="Size.Small" OnClick="() => Retry(last.MeetingId)">Try again</MudButton> }
+        <MudIconButton Size="Size.Small" title="Dismiss" aria-label="Dismiss" OnClick="() => _dismissedAt = DateTimeOffset.Now"><Icon Name="x" Size="16" /></MudIconButton>
+    </div>
+}
+@if (_error is not null)
+{
+    <div class="rec-bar failed" role="alert"><span>⚠ @_error</span><span class="spacer"></span>
+        <MudIconButton Size="Size.Small" title="Dismiss" aria-label="Dismiss" OnClick="() => _error = null"><Icon Name="x" Size="16" /></MudIconButton></div>
+}
+
+@code {
+    private Timer? _tick;
+    private bool _confirmDiscard, _busy;
+    private string? _error;
+    private DateTimeOffset _dismissedAt = DateTimeOffset.MinValue;
+
+    protected override void OnInitialized()
+    {
+        Recorder.Changed += OnChanged;
+        // The clock and level meter move while recording.
+        _tick = new Timer(_ => { if (Recorder.Recording is not null) InvokeAsync(StateHasChanged); }, null, 500, 500);
+    }
+
+    private static string Clock(TimeSpan t) => t.TotalHours >= 1 ? t.ToString(@"h\:mm\:ss") : t.ToString(@"mm\:ss");
+
+    private void OnChanged() => InvokeAsync(StateHasChanged);
+
+    private async Task Rename(ChangeEventArgs e) => await Recorder.RenameAsync(e.Value?.ToString() ?? "");
+
+    private async Task Stop()
+    {
+        _busy = true;
+        _error = null;
+        try { await Recorder.StopAsync(); }
+        catch (Exception ex) { _error = ex.Message; }
+        finally { _busy = false; }
+    }
+
+    private async Task Discard()
+    {
+        _confirmDiscard = false;
+        try { await Recorder.DiscardAsync(); }
+        catch (Exception ex) { _error = ex.Message; }
+    }
+
+    private void Retry(string id) => _ = Task.Run(() => Recorder.ProcessAsync(id));
+
+    public void Dispose()
+    {
+        Recorder.Changed -= OnChanged;
+        _tick?.Dispose();
+    }
+}

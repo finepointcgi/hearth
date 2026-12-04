@@ -423,7 +423,7 @@
         {
             if (_speaking) { await Speech.StopAsync(); _speaking = false; return; }
             _speaking = true;
-            await Speech.SpeakAsync(State.Settings, Message.Content);
+            await Speech.SpeakAsync(State.Settings, Message.Content, State.BotById(Message.BotId));
         }
         catch (Exception ex)
         {

@@ -24,6 +24,14 @@ public sealed class SaveMemoryTool(MemoryStore store) : ITool
         // Bots keep their own memory; facts about the user are also shared when the bot is allowed to share.
         var aboutUser = args.Bool("about_user");
         var shared = ctx.Bot is null || (aboutUser && ctx.Bot.Memory.ShareWhatItLearns);
+        // What's learned in a chat with Outlook content stays with the bot: shared memory reaches every bot and model.
+        if (shared && ctx.Conversation.HasOutlookContent && ctx.Settings.OutlookMail.LocalModelsOnly)
+        {
+            if (ctx.Bot is null)
+                return ToolResult.Error("Not saved: this chat has content from Outlook on this PC, and memories from it would be shared " +
+                    "with every bot and model. The user can add it on the Memory page if they want it remembered.");
+            shared = false;
+        }
         var scope = shared ? null : ctx.Bot!.Id;
         if (await store.KnowsAsync(fact, scope)) return new ToolResult("Already remembered.");
         var m = await store.AddAsync(fact, scope);
@@ -111,6 +119,13 @@ public sealed class ReadPastChatTool(ConversationStore store) : ITool
     {
         var c = await store.GetAsync((args.Str("id") ?? "").Trim('[', ']', ' '));
         if (c is null || (ctx.Bot is not null && !c.BotIds.Contains(ctx.Bot.Id))) return ToolResult.Error("No chat with that id that you can read.");
+        if (c.HasOutlookContent)
+        {
+            // It holds Outlook content: only for a local model, and this chat then holds some too.
+            if (Services.Mail.OutlookPrivacy.Refusal(ctx.Settings, ctx.Server ?? ctx.Settings.ProviderFor(ctx.Bot)) is { } refusal)
+                return ToolResult.Error("That chat has content from Outlook on this PC. " + refusal);
+            Services.Mail.OutlookPrivacy.Mark(ctx.Settings, ctx.Conversation);
+        }
         var msgs = c.Messages.Where(m => m.Content.Length > 0).ToList();
         var terms = ChatHistoryIndex.Tokens(args.Str("around") ?? "");
         var center = terms.Count == 0 ? msgs.Count - 1

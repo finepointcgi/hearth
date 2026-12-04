@@ -24,8 +24,11 @@ There are four ways:
 
 **Templates** at the bottom of the page add ready-made skills such as *summarize*, *action-items*, *proofread*,
 *explain-code*, *translate*, *eli5*, *daily-briefing* and *triage*. **＋ Add all templates** adds the lot.
-**Starter skills → Add missing** adds job-pipeline, interview prep, meal plan, meeting prep, email triage, research
-report and weekly review; they use whatever you've connected (mail, calendar, documents, To Do).
+**Starter skills → Add or update** adds job-pipeline, interview prep, meal plan, meeting prep, email triage, waiting
+on, research report and weekly review; they use whatever you've connected (mail, calendar, documents, To Do), including
+[Outlook on this PC](Google-Microsoft-and-Email.md#outlook-on-this-pc). It also brings starter skills you haven't
+changed up to date; ones you've edited are left alone. **waiting-on** lists what you promised in email, what others owe
+you, and what still needs your reply.
 
 ## Bots write their own skills
 

@@ -9,6 +9,9 @@
     <PackageReference Include="Microsoft.ML.OnnxRuntime" Version="1.31.1" />
     <PackageReference Include="Microsoft.ML.Tokenizers" Version="2.0.1" />
     <PackageReference Include="Microsoft.Playwright" Version="1.64.1" />
+    <!-- Meeting recording on Windows: WASAPI loopback (what the computer plays) and the microphone. -->
+    <PackageReference Include="NAudio.Core" Version="2.2.1" />
+    <PackageReference Include="NAudio.Wasapi" Version="2.2.1" />
     <PackageReference Include="System.Drawing.Common" Version="10.0.14" />
   </ItemGroup>
   <ItemGroup>

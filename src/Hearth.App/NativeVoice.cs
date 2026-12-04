@@ -66,14 +66,15 @@ internal sealed class MauiSpeechOutput(IJSRuntime js, SpeechService speech) : IS
 {
     private CancellationTokenSource? _cts;
 
-    public async Task SpeakAsync(AppSettings s, string text)
+    public async Task SpeakAsync(AppSettings s, string text, Bot? bot = null)
     {
         await StopAsync();
         var clean = SpeechService.ForSpeech(text);
         if (clean.Length == 0) return;
         if (!string.IsNullOrWhiteSpace(s.Voice.TtsUrl))
         {
-            var (audio, mime) = await speech.SynthesizeAsync(s.Voice, clean, CancellationToken.None);
+            // The bot's own server voice; the phone's own voices aren't picked per bot.
+            var (audio, mime) = await speech.SynthesizeAsync(s.Voice.For(bot), clean, CancellationToken.None);
             await js.InvokeVoidAsync("hearth.voice.playAudio", Convert.ToBase64String(audio), mime);
             return;
         }

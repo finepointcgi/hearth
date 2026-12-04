@@ -28,6 +28,8 @@ internal static class Program
         // Routines, folder watchers and a localhost-only webhook endpoint run while the app is open.
         app.Services.GetRequiredService<RoutineRunner>().EnsureStarted();
         app.Services.GetRequiredService<WebhookListener>().Start(webhookPort, onNetwork: false);
+        var icon = Path.Combine(AppContext.BaseDirectory, OperatingSystem.IsWindows() ? "hearth.ico" : "hearth.png");
+        if (File.Exists(icon)) app.MainWindow.SetIconFile(icon);
         app.MainWindow
             .SetLogVerbosity(0)
             .SetTitle("Hearth")

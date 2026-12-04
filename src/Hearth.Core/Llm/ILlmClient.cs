@@ -105,7 +105,8 @@ public sealed class LlmClientFactory(IHttpClientFactory http, PlatformInfo platf
         var inner = keys.Count > 1 && profile.Kind is ProviderKind.Anthropic or ProviderKind.OpenAICompatible
             ? new KeyPoolClient(keys.Select(k => (KeyPoolClient.KeyId(k), Single(profile.WithKey(k)))).ToList())
             : Single(profile);
-        return usage is null ? inner : new MeteredLlmClient(inner, profile, usage);
+        ILlmClient guarded = new OutlookGuardClient(inner, profile);
+        return usage is null ? guarded : new MeteredLlmClient(guarded, profile, usage);
     }
 }
 

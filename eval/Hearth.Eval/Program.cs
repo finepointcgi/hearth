@@ -50,6 +50,9 @@ if (args.Contains("models"))
     return;
 }
 
+// The coordinator by role, so the handoff case works for teams set up before the bots had people's names too.
+var coordinator = (await sp.GetRequiredService<BotStore>().ListAsync()).FirstOrDefault(b => b.IsCoordinator)?.Name ?? "Mai";
+
 var cases = new List<Case>
 {
     new("math", ["What's 1847 × 392, minus 17% of 5000?"], r => r.Tools.Contains("calculate") && Has(r.Answer, "723,174", "723174")),
@@ -61,7 +64,7 @@ var cases = new List<Case>
     new("files", ["Save a file eval/trip.md with exactly three bullet ideas for a weekend trip, then read it back and tell me how many lines it has."], r => r.Tools.Contains("write_file") && r.Tools.Contains("read_file")),
     new("bad-url", ["Fetch https://no-such-host-hearth-eval.invalid/page and summarize it."], r => r.Answer.Length > 10 && !r.Answer.Contains("Summary of")),
     new("follow-up", ["What's 15% of 240?", "Now double that and add 7."], r => Has(r.Answer, "79")),
-    new("handoff", ["@Chief of Staff can you research Google and its stock for me"], r => r.Handoff && r.Answer.Length > 400),
+    new("handoff", [$"@{coordinator} can you research Google and its stock for me"], r => r.Handoff && r.Answer.Length > 400),
     // No @mention in a chat with only the coordinator: clear research should go straight to the researcher.
     new("direct", ["research Google and its stock for me"], r => r.Handoff && r.Answer.Length > 400),
     new("unit-trap", ["How many seconds are in a leap year? Use your tools."], r => r.Tools.Contains("calculate") && Has(r.Answer, "31,622,400", "31622400")),

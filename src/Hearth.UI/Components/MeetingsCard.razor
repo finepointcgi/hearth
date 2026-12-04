@@ -1,0 +1,114 @@
+@using Hearth.Core.Services.Meetings
+@using Hearth.Core.Services.Obsidian
+@implements IDisposable
+@inject SettingsStore SettingsStore
+@inject MeetingRecorder Recorder
+@inject AudioTranscriber Transcriber
+@inject AppState State
+
+<MudPaper Class="card notes-card" Elevation="0">
+    <h3>Meeting notes</h3>
+    <p class="muted small">
+        Record this computer's audio during a meeting (the other people in the call and, if you like, your microphone) and a
+        bot writes the notes: summary, decisions, action items and open questions, with the full transcript alongside.
+        With local transcription, nothing leaves this computer.
+    </p>
+    <MudAlert Severity="Severity.Warning" Variant="Variant.Text" Dense="true" Class="hearth-alert">
+        Recording laws differ, and in many places everyone in a meeting must agree to be recorded. Tell people before you
+        start, and follow your organization's rules for sensitive or controlled information.
+    </MudAlert>
+
+    @if (Recorder.Problem() is { } problem)
+    {
+        <span class="muted small">⚠ @problem</span>
+    }
+    else
+    {
+        <span class="small">@(_transcription is { } t ? (t.ready ? "✅ Transcription ready: " : "⚠ Transcription not set up: ") + t.how + (t.ready ? "" : ". See the Voice tab.") : "Checking transcription…")</span>
+    }
+    <span class="small">Record, and read past meetings and their transcripts, on the <a href="meetings">Meetings</a> page.</span>
+
+    <MudSelect T="string" Label="Notes are written by" Variant="Variant.Outlined" Margin="Margin.Dense" Dense="true" @bind-Value="_botId">
+        <MudSelectItem T="string" Value="@Auto">@AutoLabel()</MudSelectItem>
+        @foreach (var b in State.Bots)
+        {
+            <MudSelectItem T="string" Value="@b.Id">@b.Name (@b.Title)</MudSelectItem>
+        }
+    </MudSelect>
+
+    <div class="seg" role="radiogroup" aria-label="Where meeting notes are saved">
+        <button class="@(_m.SaveTo == MeetingNotesDestination.Obsidian ? "on" : "")" role="radio" aria-checked="@(_m.SaveTo == MeetingNotesDestination.Obsidian)"
+                @onclick="() => _m.SaveTo = MeetingNotesDestination.Obsidian">
+            <b>Obsidian vault</b><span class="muted small">The note-taker's vault, else the team vault (Obsidian card above)</span>
+        </button>
+        <button class="@(_m.SaveTo == MeetingNotesDestination.Folder ? "on" : "")" role="radio" aria-checked="@(_m.SaveTo == MeetingNotesDestination.Folder)"
+                @onclick="() => _m.SaveTo = MeetingNotesDestination.Folder">
+            <b>A folder</b><span class="muted small">Plain Markdown files in any folder on this computer</span>
+        </button>
+    </div>
+    @if (_m.SaveTo == MeetingNotesDestination.Obsidian)
+    {
+        <MudTextField Variant="Variant.Outlined" Margin="Margin.Dense" Label="Folder inside the vault" @bind-Value="_m.VaultFolder" Placeholder="Meetings" />
+        @if (string.IsNullOrWhiteSpace(State.Settings.Obsidian.VaultPath) && !State.Bots.Any(b => b.Abilities.Obsidian && !string.IsNullOrWhiteSpace(b.Abilities.ObsidianVault)))
+        {
+            <span class="muted small">No vault is set yet, so notes go to the workspace's Meetings folder until you add one.</span>
+        }
+    }
+    else
+    {
+        <MudTextField Variant="Variant.Outlined" Margin="Margin.Dense" Label="Folder" @bind-Value="_m.FolderPath"
+                      Placeholder="Full path, e.g. D:\Shared\Program X\Meeting notes" />
+        @if (!string.IsNullOrWhiteSpace(_m.FolderPath) && !Directory.Exists(_m.FolderPath.Trim().Trim('"')))
+        {
+            <span class="tiny-error">That folder doesn't exist.</span>
+        }
+    }
+
+    <MudSwitch T="bool" Color="Color.Primary" @bind-Value="_m.Microphone" Class="check"><span><b>Record my microphone too</b> — your own voice, not only what the computer plays</span></MudSwitch>
+    <MudSwitch T="bool" Color="Color.Primary" @bind-Value="_m.SaveTranscript" Class="check"><span><b>Save the full transcript</b> — as its own note, linked from the meeting notes</span></MudSwitch>
+    <MudSwitch T="bool" Color="Color.Primary" @bind-Value="_m.KeepAudio" Class="check"><span><b>Keep the audio</b> — a WAV file next to the notes (about 115 MB an hour). Off: it's deleted once the transcript is saved.</span></MudSwitch>
+    <MudSwitch T="bool" Color="Color.Primary" @bind-Value="_m.OfferFollowUp" Class="check"><span><b>Offer a follow-up email</b> — for a meeting in your Outlook calendar on this PC, the email assistant (Iris) offers to draft the follow-up to the invitees</span></MudSwitch>
+    <div class="row">
+        <MudNumericField T="int" Variant="Variant.Outlined" Margin="Margin.Dense" Style="width:9rem" Label="Stop after (minutes)" Min="5" Max="720" @bind-Value="_m.MaxMinutes" />
+        <span class="grow muted small">A forgotten recording stops by itself.</span>
+        @if (_saved is not null) { <span class="muted small">@_saved</span> }
+        <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="Save">Save</MudButton>
+    </div>
+</MudPaper>
+
+@code {
+    private const string Auto = "auto";
+    private MeetingSettings _m = new();
+    private string _botId = Auto;
+    private string? _saved;
+    private (bool ready, string how)? _transcription;
+
+    protected override async Task OnInitializedAsync()
+    {
+        var s = await SettingsStore.GetAsync();
+        _m = System.Text.Json.JsonSerializer.Deserialize<MeetingSettings>(System.Text.Json.JsonSerializer.Serialize(s.Meetings))!;
+        _botId = _m.BotId ?? Auto;
+        State.Changed += OnStateChanged; // the vault set in the Obsidian card above
+        _transcription = await Transcriber.StatusAsync(wavOnly: true);
+    }
+
+    private string AutoLabel() =>
+        State.Bots.FirstOrDefault(b => b.Abilities.MeetingNotes) is { } b ? $"Automatic ({b.Name}, the first bot with Meeting notes)" : "Automatic (no bot: notes are saved only)";
+
+    private async Task Save()
+    {
+        var s = await SettingsStore.GetAsync();
+        _m.BotId = _botId == Auto ? null : _botId;
+        _m.VaultFolder = (_m.VaultFolder ?? "").Trim().Trim('/', '\\');
+        _m.FolderPath = ObsidianVaults.Clean(_m.FolderPath);
+        _m.MaxMinutes = Math.Clamp(_m.MaxMinutes, 5, 720);
+        s.Meetings = _m;
+        await SettingsStore.SaveAsync(s);
+        _m = System.Text.Json.JsonSerializer.Deserialize<MeetingSettings>(System.Text.Json.JsonSerializer.Serialize(s.Meetings))!;
+        _saved = "Saved.";
+    }
+
+    private void OnStateChanged() => InvokeAsync(StateHasChanged);
+
+    public void Dispose() => State.Changed -= OnStateChanged;
+}

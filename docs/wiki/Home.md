@@ -39,11 +39,12 @@ This wiki has two halves:
 9. [Skills and teaching by showing](Skills.md)
 10. [Memory and teaching Hearth](Memory-and-Teaching.md)
 11. [Documents and files](Documents-and-Files.md)
-12. [Voice and images](Voice-and-Images.md)
-13. [Daily routines: morning brief, check-ins, self-check](Daily.md)
-14. [Phone and notifications](Phone-and-Notifications.md)
-15. [Chat apps: Telegram, Discord, Slack, Signal, iMessage](Chat-Apps.md)
-16. [Google, Microsoft 365 and the bot inbox](Google-Microsoft-and-Email.md)
+12. [Notes and meetings: Obsidian vaults and meeting recording](Notes-and-Meetings.md)
+13. [Voice and images](Voice-and-Images.md)
+14. [Daily routines: morning brief, check-ins, self-check](Daily.md)
+15. [Phone and notifications](Phone-and-Notifications.md)
+16. [Chat apps: Telegram, Discord, Slack, Signal, iMessage](Chat-Apps.md)
+17. [Google, Microsoft 365 and the bot inbox](Google-Microsoft-and-Email.md)
 
 ## Admin guide
 
