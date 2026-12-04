@@ -331,7 +331,9 @@ public sealed class OutlookMailTests : IDisposable
         await EnableAsync();
         var settings = await _settings.GetAsync();
         var tools = (await new MailboxToolProvider(_index).GetToolsAsync(settings, default)).ToDictionary(t => t.Name);
-        Assert.Equal(["mailbox_read", "mailbox_search"], tools.Keys.Order());
+        // Mail (search, read, save a draft) and, with the calendar on (the default), the calendar tools.
+        Assert.Equal(["mailbox_calendar", "mailbox_draft", "mailbox_event", "mailbox_free_time", "mailbox_read", "mailbox_search"],
+            tools.Keys.Order(StringComparer.Ordinal));
         Assert.Contains("Inbox and Sent Items from the last 1 year", tools["mailbox_search"].Description);
 
         // Not indexed yet: the search picks up new mail first (Outlook is open).
@@ -361,15 +363,22 @@ public sealed class OutlookMailTests : IDisposable
     }
 
     [Fact]
-    public void TheToolsAreReadOnlyEmailForAbilitiesPermissionsAndTrust()
+    public void TheToolsAreEmailForAbilitiesPermissionsAndTrustAndOnlyDraftsChangeAnything()
     {
         var search = new MailboxSearchTool(_index, "Inbox and Sent Items", "1 year");
         var read = new MailboxReadTool(_index);
+        var draft = new MailboxDraftTool(_index);
         Assert.Equal(nameof(BotAbilities.OutlookClassic), BotAbilities.GroupOf("mailbox_search"));
+        Assert.Equal(nameof(BotAbilities.OutlookClassic), BotAbilities.GroupOf("mailbox_draft"));
         Assert.False(new BotAbilities().Allows("mailbox_read", new BotMemory())); // off until switched on: it's your email
         Assert.True(new BotAbilities { OutlookClassic = true }.Allows("mailbox_read", new BotMemory()));
         Assert.Equal(("outlookpc", false), PermissionCatalog.Classify(search));
-        Assert.Contains(PermissionCatalog.Areas, a => a.Key == "outlookpc" && a.Write is null);
+        Assert.Equal(("outlookpc", false), PermissionCatalog.Classify(read));
+        // Saving a draft is the only change: it asks every time (no "always allow") and never sends.
+        Assert.Equal(("outlookpc", true), PermissionCatalog.Classify(draft));
+        Assert.Contains(PermissionCatalog.Areas, a => a.Key == "outlookpc" && a.Write is not null);
+        Assert.True(draft.RequiresApproval);
+        Assert.False(Hearth.Core.Services.ChatService.AlwaysAllowable("mailbox_draft"));
         Assert.False(search.RequiresApproval || read.RequiresApproval);
         Assert.Equal("email", ContentTrust.UntrustedSource(search));
         Assert.Equal("email", ContentTrust.UntrustedSource(read));
