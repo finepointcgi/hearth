@@ -63,12 +63,13 @@ public sealed class ChatRuns(ChatService chat, ConversationStore store)
                 // Shutting down: leave the mark on the saved chat so the next start resumes it.
                 if (!_stopping)
                 {
-                    _runs.TryRemove(conv.Id, out _);
+                    // Clear the saved mark before the run counts as finished, so whoever sees it finish reads the final chat.
                     if (conv.Running is not null)
                     {
                         conv.Running = null;
                         try { await store.SaveAsync(conv); } catch { /* the reply itself was already saved */ }
                     }
+                    _runs.TryRemove(conv.Id, out _);
                     run.Cts.Dispose();
                     Raise(RunsChanged);
                     RaiseUpdated(conv.Id);
