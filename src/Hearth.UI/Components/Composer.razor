@@ -88,7 +88,7 @@
                 <InputFile OnChange="OnFiles" accept="image/*,audio/*,.m4a,.mp3,.wav,.ogg,.opus,.webm,.pdf,.txt,.md,.csv,.json,.html,.htm,.xml,.yaml,.yml,.cs,.js,.ts,.py,.java,.go,.rs,.cpp,.c,.h,.sql,.log" multiple class="hidden-file" />
             </label>
             <div class="options-wrap">
-                <button class="chip options-btn @(_optionsOpen ? "on" : "")" title="Options" aria-haspopup="menu" aria-expanded="@_optionsOpen" @onclick="() => _optionsOpen = !_optionsOpen">
+                <button class="chip options-btn @(_optionsOpen ? "on" : "")" title="Options" aria-haspopup="menu" aria-expanded="@((_optionsOpen) ? "true" : "false")" @onclick="() => _optionsOpen = !_optionsOpen">
                     <Icon Name="sliders-horizontal" Size="15" /><span class="lbl"> @OptionsSummary</span>
                 </button>
                 @if (_optionsOpen)

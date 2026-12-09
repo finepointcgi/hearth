@@ -52,7 +52,7 @@
                 {
                     var key = group.Key;
                     var collapsed = _collapsed.Contains(mode + ":" + key);
-                    <button class="conv-group conv-group-btn" aria-expanded="@(!collapsed)" @onclick="() => ToggleGroup(mode, key)">
+                    <button class="conv-group conv-group-btn" aria-expanded="@((!collapsed) ? "true" : "false")" @onclick="() => ToggleGroup(mode, key)">
                         <Icon Name="@(collapsed ? "chevron-right" : "chevron-down")" Size="12" /> @key <span class="conv-count">@group.Count()</span>
                     </button>
                     @if (collapsed) { continue; }
@@ -109,6 +109,7 @@
             <nav class="side-nav" aria-label="Bots">
                 <a class="@(Here("bots") ? "active" : "")" href="bots" @onclick="Close"><Icon Name="users" /> All bots and groups</a>
                 <a class="@(Here("agents") ? "active" : "")" href="agents" @onclick="Close"><Icon Name="terminal" /> Other agents</a>
+                <a class="@(Here("workflows") || Nav.ToBaseRelativePath(Nav.Uri).StartsWith("workflows/") ? "active" : "")" href="workflows" @onclick="Close"><Icon Name="workflow" /> Workflows</a>
                 <div class="conv-group">Your bots</div>
                 @foreach (var b in State.Bots)
                 {

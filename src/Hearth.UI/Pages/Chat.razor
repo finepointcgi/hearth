@@ -39,9 +39,9 @@
         @if (State.Capabilities is { } caps)
         {
             <span class="caps">
-                @if (caps.Tools) { <span title="Supports tool calling">🛠</span> }
-                @if (caps.Vision) { <span title="Understands images">👁</span> }
-                @if (caps.Thinking) { <span title="Reasoning model">💡</span> }
+                @if (caps.Tools) { <span title="Supports tool calling" role="img" aria-label="Supports tool calling"><Icon Name="wrench" Size="14" /></span> }
+                @if (caps.Vision) { <span title="Understands images" role="img" aria-label="Understands images"><Icon Name="eye" Size="14" /></span> }
+                @if (caps.Thinking) { <span title="Reasoning model" role="img" aria-label="Reasoning model"><Icon Name="lightbulb" Size="14" /></span> }
             </span>
         }
     </div>
@@ -105,8 +105,8 @@
     </div>
 }
 
-<section class="chat" @ref="_scroller">
-    @if (_conv is { Messages.Count: 0 } && Members.Count > 0 && !IsCodeRoute)
+<section class="chat @(EmptyStart ? "is-empty" : "")" @ref="_scroller">
+    @if (BotWelcome)
     {
         <div class="welcome">
             <div class="welcome-avatars">
@@ -114,12 +114,6 @@
             </div>
             <h1>@(Members.Count == 1 ? Members[0].Name : _conv.Title)</h1>
             <p class="muted">@(Members.Count == 1 ? Members[0].Title : string.Join(" · ", Members.Select(m => $"{m.Name} ({m.Title})")))</p>
-            <div class="suggestions">
-                @foreach (var s in BotSuggestions())
-                {
-                    <button class="suggestion" @onclick="() => Send(new ComposerInput(s, [], []))">@s</button>
-                }
-            </div>
         </div>
     }
     else if (IsCodeRoute && (_conv is null || _conv.Messages.Count == 0))
@@ -129,15 +123,6 @@
             else { <div class="welcome-logo"><Icon Name="terminal" Size="26" /></div> }
             <h1>@(_conv?.Code is { } c ? (Members.Count == 1 ? $"{Members[0].Name} · {c.Name}" : c.Name) : "Code")</h1>
             <p class="muted">@(_conv is null ? "Pick a project folder above to start." : "Ask for a change, a fix or an explanation. Try Plan only first for bigger jobs.")</p>
-            @if (_conv is not null)
-            {
-                <div class="suggestions">
-                    @foreach (var s in CodeSuggestions)
-                    {
-                        <button class="suggestion" @onclick="() => Send(new ComposerInput(s, [], []))">@s</button>
-                    }
-                </div>
-            }
         </div>
     }
     else if (_conv is null || _conv.Messages.Count == 0)
@@ -162,18 +147,6 @@
                     </ul>
                     <MudButton Variant="Variant.Filled" Color="Color.Primary" Href="settings">Open settings</MudButton>
                 </div>
-            }
-            else
-            {
-                <div class="suggestions">
-                    @foreach (var s in Suggestions)
-                    {
-                        <button class="suggestion" @onclick="() => Send(new ComposerInput(s.prompt, [], []))">
-                            <Icon Name="@s.icon" Size="17" /> @s.label
-                        </button>
-                    }
-                </div>
-                <a class="teach-link" href="teach"><Icon Name="lightbulb" Size="15" /> How to teach Hearth</a>
             }
         </div>
     }
@@ -298,7 +271,35 @@
 {
 <Composer @ref="_composer" Busy="Busy" OnSend="Send" OnStop="Stop" Members="Members" OnTalk="ToggleTalk" Talking="Live.Active" />
 }
-<div class="disclaimer">@if (_conv?.HasOutlookContent == true && State.Settings.OutlookMail.LocalModelsOnly) {<span title="This chat has Outlook mail or calendar content, so it uses only models on this computer or your network.">🔒 Outlook content: local models only · </span>}@(Personas.IsLocal(State.Settings.ActiveProvider) ? "Runs on your own hardware" : "Sent to a cloud model") ·@State.Settings.ActiveProvider.Name · @(Members.Count switch { 0 => Personas.Get(State.PersonaId).Name + " mode", 1 => Members[0].Name, var n => $"group of {n} bots" })</div>
+@* Starter prompts sit under the message box on an empty chat, as on Claude and Grok. *@
+@if (EmptyStart)
+{
+    <div class="starters">
+        @if (BotWelcome)
+        {
+            @foreach (var s in BotSuggestions())
+            {
+                <button class="starter" @onclick="() => Send(new ComposerInput(s, [], []))">@s</button>
+            }
+        }
+        else if (IsCodeRoute)
+        {
+            @foreach (var s in CodeSuggestions)
+            {
+                <button class="starter" @onclick="() => Send(new ComposerInput(s, [], []))">@s</button>
+            }
+        }
+        else if (State.ModelError is null)
+        {
+            @foreach (var s in Suggestions)
+            {
+                <button class="starter" @onclick="() => Send(new ComposerInput(s.prompt, [], []))"><Icon Name="@s.icon" Size="16" /> @s.label</button>
+            }
+            <a class="teach-link" href="teach"><Icon Name="lightbulb" Size="15" /> How to teach Hearth</a>
+        }
+    </div>
+}
+<div class="disclaimer">@if (_conv?.HasOutlookContent == true && State.Settings.OutlookMail.LocalModelsOnly) {<span title="This chat has Outlook mail or calendar content, so it uses only models on this computer or your network.">@("🔒 Outlook content: local models only · ")</span>}@FooterText</div>
 
 @code {
     [Parameter] public string? Id { get; set; }
@@ -392,6 +393,14 @@
         _ => "Good evening.",
     };
 
+    /// <summary>"Runs on your own hardware · Ollama · Regular mode" under the message box (one string, so Razor keeps every space).</summary>
+    private string FooterText => string.Join(" · ",
+        Personas.IsLocal(State.Settings.ActiveProvider) ? "Runs on your own hardware" : "Sent to a cloud model",
+        State.Settings.ActiveProvider.Name,
+        Members.Count switch { 0 => Personas.Get(State.PersonaId).Name + " mode", 1 => Members[0].Name, var n => $"group of {n} bots" });
+    /// <summary>A new, empty chat: the greeting, message box and starter prompts sit together mid-page.</summary>
+    private bool EmptyStart => (_conv is null || _conv.Messages.Count == 0) && !(IsCodeRoute && _conv is null);
+    private bool BotWelcome => _conv is { Messages.Count: 0 } && Members.Count > 0 && !IsCodeRoute;
     private bool IsCodeRoute => Nav.ToBaseRelativePath(Nav.Uri).Split('?', '#')[0] is var p && (p == "code" || p.StartsWith("code/"));
 
     private static readonly string[] CodeSuggestions =
