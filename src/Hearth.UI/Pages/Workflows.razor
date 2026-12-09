@@ -1,6 +1,7 @@
 @page "/workflows"
 @page "/workflows/{Id}"
 @inherits StatefulComponent
+@using System.Text.RegularExpressions
 @using Hearth.Core.Services.Workflows
 @using Hearth.Core.Services.Agents
 @inject WorkflowStore Store
@@ -10,6 +11,7 @@
 @inject ApprovalCenter Approvals
 @inject AgentHub Hub
 @inject NavigationManager Nav
+@inject IJSRuntime JS
 
 <header class="topbar">
     <MudIconButton Size="Size.Small" Class="only-mobile" title="Menu" aria-label="Menu" OnClick="OpenSidebar"><Icon Name="panel-left" /></MudIconButton>
@@ -17,7 +19,10 @@
     {
         <h2 class="topbar-title">Workflows</h2>
         <span class="spacer"></span>
-        <span class="muted small">@($"{_list.Count} / {Workflow.MaxWorkflows}")</span>
+        @if (_list.Count > 0 && !_choosing)
+        {
+            <MudButton Variant="Variant.Filled" Color="Color.Primary" Href="workflows?new=1" Disabled="@(_list.Count >= Workflow.MaxWorkflows)">＋ New workflow</MudButton>
+        }
     }
     else
     {
@@ -26,7 +31,7 @@
         <span class="spacer"></span>
         @if (_wf is not null)
         {
-            <MudButton Variant="Variant.Text" Color="Color.Primary" OnClick="() => RunNow(false)" Disabled="@_busy"><Icon Name="play" Size="16" /> Run now</MudButton>
+            <MudButton Variant="Variant.Text" Color="Color.Primary" OnClick="StartRun" Disabled="@_busy"><Icon Name="play" Size="16" /> Run now</MudButton>
             <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="Save" Disabled="@_busy">Save</MudButton>
         }
     }
@@ -35,23 +40,63 @@
 @if (Id is null)
 {
     <div class="settings">
-        <MudPaper Class="card" Elevation="0">
-            <p class="muted">
-                A workflow runs steps in order, top to bottom: ask a bot, ask the model, check an answer, ask you first,
-                send the result, or hand work to a coding agent. Steps pass answers along with <code>@("{{placeholders}}")</code>.
-                Run one by hand, on a schedule, or when something happens, with the same triggers as routines.
-            </p>
-            <div class="row">
-                <MudButton Variant="Variant.Filled" Color="Color.Primary" Href="workflows/new" Disabled="@(_list.Count >= Workflow.MaxWorkflows)">＋ New workflow</MudButton>
-                <MudButton Variant="Variant.Text" Color="Color.Primary" OnClick="AddExample" Disabled="@(_list.Count >= Workflow.MaxWorkflows)">✨ Add an example</MudButton>
-            </div>
-            <p class="muted small">Or ask a bot, e.g. "Draft a workflow that sums up new feed items and posts the important ones." It's saved turned off, for you to check.</p>
-            @if (_error is not null) { <MudAlert Severity="Severity.Error" Variant="Variant.Text" Dense="true" Class="hearth-alert error-box">@_error</MudAlert> }
-        </MudPaper>
+        @if (_choosing || _list.Count == 0)
+        {
+            <MudPaper Class="card" Elevation="0">
+                <div class="row">
+                    <h3 class="grow">Start a new workflow</h3>
+                    @if (_list.Count > 0) { <MudButton Variant="Variant.Text" Color="Color.Primary" Size="Size.Small" Href="workflows">Cancel</MudButton> }
+                </div>
+                <p class="muted">
+                    A workflow does a few steps in order, and each step can use what the steps before it found. For example: sum
+                    up some text, check whether it matters, ask you, then post it. It can run when you click Run now, on a
+                    schedule, or when something happens, like new mail.
+                </p>
+
+                @if (State.Bots.Count > 0)
+                {
+                    <div class="wf-describe">
+                        <b>Describe it, and a bot drafts it</b>
+                        <MudTextField Variant="Variant.Outlined" Margin="Margin.Dense" Lines="2" Label="What should it do?" @bind-Value="_describe" MaxLength="1000"
+                                      Placeholder="Every weekday at 8, sum up new items in my news feed and post the important ones in Writer's chat." />
+                        <div class="row">
+                            <BotPicker Bots="State.Bots" Value="@(_drafter ?? State.Bots[0].Id)" ValueChanged="v => _drafter = v" Label="Bot that drafts it" />
+                            <MudButton Variant="Variant.Filled" Color="Color.Primary" Disabled="@(string.IsNullOrWhiteSpace(_describe))" OnClick="AskBotToDraft">Ask it</MudButton>
+                        </div>
+                        <span class="muted small">Opens the bot's chat with your request ready to send. The bot saves the workflow turned off, so you can check it first.</span>
+                    </div>
+                }
+
+                <h4>@(State.Bots.Count > 0 ? "Or start from a template" : "Start from a template")</h4>
+                <div class="wf-templates">
+                    @foreach (var t in WorkflowTemplates.All.Where(t => !t.NeedsAgent || Hub.Available))
+                    {
+                        var template = t;
+                        <button type="button" class="wf-template" disabled="@(_busy || _list.Count >= Workflow.MaxWorkflows)" @onclick="() => FromTemplate(template.Id)">
+                            <span class="wf-template-icon" aria-hidden="true">@template.Icon</span>
+                            <b>@template.Title</b>
+                            <span class="muted small">@template.Blurb</span>
+                        </button>
+                    }
+                    <a class="wf-template blank" href="workflows/new">
+                        <span class="wf-template-icon" aria-hidden="true">＋</span>
+                        <b>Start from scratch</b>
+                        <span class="muted small">An empty workflow with one step to fill in.</span>
+                    </a>
+                </div>
+                <span class="muted small">Templates are saved turned off. Open one, adjust the steps, try it with Run now, then turn it on.</span>
+                @if (_error is not null) { <MudAlert Severity="Severity.Error" Variant="Variant.Text" Dense="true" Class="hearth-alert error-box">@_error</MudAlert> }
+            </MudPaper>
+        }
 
         @if (_list.Count > 0)
         {
             <MudPaper Class="card" Elevation="0">
+                <div class="row">
+                    <h3 class="grow">Your workflows</h3>
+                    <span class="muted small">@($"{_list.Count} of {Workflow.MaxWorkflows}")</span>
+                </div>
+                @if (_error is not null && !_choosing) { <MudAlert Severity="Severity.Error" Variant="Variant.Text" Dense="true" Class="hearth-alert error-box">@_error</MudAlert> }
                 @foreach (var w in _list.OrderBy(w => w.Name, StringComparer.OrdinalIgnoreCase))
                 {
                     var flow = w;
@@ -87,8 +132,28 @@ else if (_wf is null)
 }
 else
 {
-    var problems = _wf.Problems(State.Bots);
+    var issues = _wf.Issues(State.Bots);
+    var usesTrigger = UsesTrigger;
     <div class="settings workflow-page">
+        @if (_runPanel)
+        {
+            <div class="wf-runpanel-wrap" @ref="_runPanelRef">
+            <MudPaper Class="card wf-runpanel" Elevation="0">
+                <h3>Run it now</h3>
+                @if (usesTrigger)
+                {
+                    <MudTextField Variant="Variant.Outlined" Margin="Margin.Dense" Lines="3" MaxLength="20000" @bind-Value="_input"
+                                  Label="@(_wf.Trigger is null ? "What should it work on?" : "Text to use in place of what normally starts it (optional)")"
+                                  Placeholder="Paste a message, some notes, or a link." />
+                }
+                <div class="row">
+                    <span class="muted small grow">@(usesTrigger ? "Steps that use \"what started it\" get this text." : "It runs with the steps as they are now.")</span>
+                    <MudButton Variant="Variant.Text" Color="Color.Primary" OnClick="() => _runPanel = false">Cancel</MudButton>
+                    <MudButton Variant="Variant.Filled" Color="Color.Primary" Disabled="@_busy" OnClick="() => RunNow(true)"><Icon Name="play" Size="16" /> Run</MudButton>
+                </div>
+            </MudPaper>
+            </div>
+        }
         <TabBar Label="Workflow" Tabs="@Tabs" @bind-Value="_tab" />
         @if (_error is not null) { <MudAlert Severity="Severity.Error" Variant="Variant.Text" Dense="true" Class="hearth-alert error-box">@_error</MudAlert> }
         @if (_note is not null) { <div class="ok-text" role="status">@_note</div> }
@@ -104,221 +169,296 @@ else
                     </MudAlert>
                 }
                 <div class="row">
-                    <MudTextField Variant="Variant.Outlined" Margin="Margin.Dense" Class="grow" Label="Name" @bind-Value="_wf.Name" MaxLength="80" />
+                    <MudTextField Variant="Variant.Outlined" Margin="Margin.Dense" Class="grow" Label="Workflow name" @bind-Value="_wf.Name" MaxLength="80" />
                     @if (_wf.Trigger is not null)
                     {
-                        <MudSwitch T="bool" Color="Color.Primary" @bind-Value="_wf.Enabled" Class="check" Label="On" title="When on, its trigger starts it" />
+                        <MudSwitch T="bool" Color="Color.Primary" @bind-Value="_wf.Enabled" Class="check" Label="@(_wf.Enabled ? "On" : "Off")" />
                     }
                 </div>
-                <MudTextField Variant="Variant.Outlined" Margin="Margin.Dense" Lines="2" Label="What it's for (optional)" @bind-Value="_wf.Description" MaxLength="500" />
-            </MudPaper>
-
-            <MudPaper Class="card" Elevation="0">
-                <h3>When it runs</h3>
-                <TriggerFields Routine="@(_wf.Trigger ?? _stash)" IsNew="_isNew" PollState="_pollState" Who="the workflow"
-                               OfferManual="true" IsManual="@(_wf.Trigger is null)" IsManualChanged="SetManual" />
-                @if (_wf.Trigger is { } trigger)
+                @if (_wf.Trigger is not null)
                 {
-                    <p class="muted small">What happened (the new mail, file, feed item or webhook body) fills <code>@("{{trigger}}")</code>.</p>
-                    @if (trigger.Polls)
-                    {
-                        <div class="row">
-                            <span class="muted small grow">@(trigger.LastRun is { } lr ? $"Last started {lr:MMM d, h:mm tt}" : "Hasn't started yet")</span>
-                            <MudButton Variant="Variant.Text" Color="Color.Primary" Size="Size.Small" Disabled="@(_isNew || _busy)" OnClick="CheckNow">Check now</MudButton>
-                        </div>
-                    }
-                    @if (_checkResult is not null) { <span class="muted small" role="status">@_checkResult</span> }
+                    <span class="muted small">@(_wf.Enabled ? $"On: it starts by itself ({_wf.DescribeTrigger().ToLowerInvariant()})." : "Off: it only runs when you click Run now. Turn it on so it starts by itself.")</span>
                 }
-                else
-                {
-                    <p class="muted small">Start it with Run now. On the Runs tab you can give it text for <code>@("{{trigger}}")</code>.</p>
-                }
-                <MudSelect T="int" Label="When a bot's step needs your OK" Variant="Variant.Outlined" Margin="Margin.Dense" Dense="true" @bind-Value="_wf.ApprovalWaitHours">
-                    <MudSelectItem Value="0">Skip what needs the OK</MudSelectItem>
-                    <MudSelectItem Value="1">Ask me, wait up to 1 hour</MudSelectItem>
-                    <MudSelectItem Value="4">Ask me, wait up to 4 hours</MudSelectItem>
-                    <MudSelectItem Value="12">Ask me, wait up to 12 hours</MudSelectItem>
-                    <MudSelectItem Value="24">Ask me, wait up to a day</MudSelectItem>
-                    @if (_wf.ApprovalWaitHours is > 0 and not (1 or 4 or 12 or 24))
-                    {
-                        <MudSelectItem Value="@_wf.ApprovalWaitHours">@($"Ask me, wait up to {_wf.ApprovalWaitHours} hours")</MudSelectItem>
-                    }
-                </MudSelect>
-            </MudPaper>
-
-            <MudPaper Class="card" Elevation="0">
-                <h3>Steps</h3>
-                <p class="muted small">
-                    They run top to bottom. A step can use <code>@("{{trigger}}")</code>, <code>@("{{previous}}")</code> (the last answer),
-                    <code>@("{{date}}")</code>, <code>@("{{time}}")</code>, and the answer of any step above it by name.
-                </p>
-                @for (var n = 0; n < _wf.Steps.Count; n++)
-                {
-                    var i = n;
-                    var step = _wf.Steps[i];
-                    <div class="provider wf-step" @key="step.Id">
-                        <div class="row">
-                            <span class="wf-num" aria-hidden="true">@(i + 1)</span>
-                            <MudSelect T="StepKind" Label="@($"Step {i + 1}")" Variant="Variant.Outlined" Margin="Margin.Dense" Dense="true" Value="step.Kind" ValueChanged="k => SetKind(step, k)">
-                                @foreach (var k in Enum.GetValues<StepKind>())
-                                {
-                                    <MudSelectItem Value="k">@($"{KindIcon(k)} {WorkflowStep.KindLabel(k)}")</MudSelectItem>
-                                }
-                            </MudSelect>
-                            <MudTextField T="string" Variant="Variant.Outlined" Margin="Margin.Dense" Class="grow" Label="Name (its answer is {{name}})" MaxLength="40"
-                                          Value="step.Name" ValueChanged="v => RenameStep(step, v)" />
-                            <MudIconButton Size="Size.Small" title="Move up" aria-label="@($"Move step {i + 1} up")" Disabled="@(i == 0)" OnClick="() => Move(i, -1)"><Icon Name="arrow-up" Size="15" /></MudIconButton>
-                            <MudIconButton Size="Size.Small" title="Move down" aria-label="@($"Move step {i + 1} down")" Disabled="@(i == _wf.Steps.Count - 1)" OnClick="() => Move(i, 1)"><Icon Name="arrow-down" Size="15" /></MudIconButton>
-                            <MudIconButton Size="Size.Small" title="Remove" aria-label="@($"Remove step {i + 1}")" OnClick="() => _wf.Steps.RemoveAt(i)"><Icon Name="trash-2" Size="15" /></MudIconButton>
-                        </div>
-
-                        @switch (step.Kind)
-                        {
-                            case StepKind.AskBot:
-                                <BotPicker Bots="State.Bots" Value="@step.BotId" ValueChanged="v => step.BotId = v" Label="Bot" />
-                                <MudTextField Variant="Variant.Outlined" Margin="Margin.Dense" Lines="3" Label="What to ask" @bind-Value="step.Text"
-                                              Placeholder="Sum up {{trigger}} in three bullet points." />
-                                <span class="muted small">The bot uses its own tools and skills. Anything it would send or change needs your OK, as set above.</span>
-                                break;
-                            case StepKind.AskModel:
-                                <MudTextField Variant="Variant.Outlined" Margin="Margin.Dense" Lines="3" Label="What to ask" @bind-Value="step.Text"
-                                              Placeholder="Rewrite {{previous}} as a friendly two-line message." />
-                                <span class="muted small">No tools, so it's quick: good for summing up, rewording or sorting.</span>
-                                break;
-                            case StepKind.Check:
-                                <MudTextField Variant="Variant.Outlined" Margin="Margin.Dense" Label="Look at" @bind-Value="step.Text" Placeholder="{{previous}}" />
-                                <div class="row">
-                                    <MudSelect T="CheckKind" Label="Test" Variant="Variant.Outlined" Margin="Margin.Dense" Dense="true" @bind-Value="step.Check">
-                                        <MudSelectItem Value="CheckKind.Contains">contains</MudSelectItem>
-                                        <MudSelectItem Value="CheckKind.NotContains">doesn't contain</MudSelectItem>
-                                        <MudSelectItem Value="CheckKind.IsEmpty">is empty</MudSelectItem>
-                                        <MudSelectItem Value="CheckKind.NotEmpty">isn't empty</MudSelectItem>
-                                        <MudSelectItem Value="CheckKind.AskModel">the model answers yes to</MudSelectItem>
-                                    </MudSelect>
-                                    @if (step.Check is CheckKind.Contains or CheckKind.NotContains)
-                                    {
-                                        <MudTextField Variant="Variant.Outlined" Margin="Margin.Dense" Class="grow" Label="Words (separate choices with |)" @bind-Value="step.CheckValue" Placeholder="urgent | deadline" />
-                                    }
-                                    else if (step.Check == CheckKind.AskModel)
-                                    {
-                                        <MudTextField Variant="Variant.Outlined" Margin="Margin.Dense" Class="grow" Label="Yes-or-no question" @bind-Value="step.CheckValue" Placeholder="Does it need a reply today?" />
-                                    }
-                                </div>
-                                <JumpPicker Label="If yes" Steps="_wf.Steps" Index="i" Jump="step.IfYes" Target="@step.IfYesStep" Changed="j => { step.IfYes = j.jump; step.IfYesStep = j.target; }" />
-                                <JumpPicker Label="If no" Steps="_wf.Steps" Index="i" Jump="step.IfNo" Target="@step.IfNoStep" Changed="j => { step.IfNo = j.jump; step.IfNoStep = j.target; }" />
-                                break;
-                            case StepKind.Approval:
-                                <MudTextField Variant="Variant.Outlined" Margin="Margin.Dense" Lines="3" Label="What to ask you" @bind-Value="step.Text"
-                                              Placeholder="@ApprovalHint" />
-                                <MudSelect T="int" Label="Wait for your answer" Variant="Variant.Outlined" Margin="Margin.Dense" Dense="true" @bind-Value="step.WaitHours">
-                                    @foreach (var h in new[] { 1, 4, 12, 24, 48, 72 })
-                                    {
-                                        <MudSelectItem Value="h">@(h switch { 1 => "Up to 1 hour", 24 => "Up to a day", 48 => "Up to 2 days", 72 => "Up to 3 days", _ => $"Up to {h} hours" })</MudSelectItem>
-                                    }
-                                    @if (step.WaitHours is not (1 or 4 or 12 or 24 or 48 or 72))
-                                    {
-                                        <MudSelectItem Value="@step.WaitHours">@($"Up to {step.WaitHours} hours")</MudSelectItem>
-                                    }
-                                </MudSelect>
-                                <JumpPicker Label="If you say yes" Steps="_wf.Steps" Index="i" Jump="step.IfYes" Target="@step.IfYesStep" Changed="j => { step.IfYes = j.jump; step.IfYesStep = j.target; }" />
-                                <JumpPicker Label="If you say no, or don't answer in time" Steps="_wf.Steps" Index="i" Jump="step.IfNo" Target="@step.IfNoStep" Changed="j => { step.IfNo = j.jump; step.IfNoStep = j.target; }" />
-                                <span class="muted small">It shows up in your Inbox, and on your phone and in chat apps if approvals go there.</span>
-                                break;
-                            case StepKind.Send:
-                                <div class="row">
-                                    <MudSelect T="SendTarget" Class="grow" Label="Send to" Variant="Variant.Outlined" Margin="Margin.Dense" Dense="true" @bind-Value="step.SendTo">
-                                        <MudSelectItem Value="SendTarget.BotChat">A bot's chat in Hearth</MudSelectItem>
-                                        <MudSelectItem Value="SendTarget.ChatApps">Linked chat apps (Telegram, Discord, Slack…)</MudSelectItem>
-                                        <MudSelectItem Value="SendTarget.Phone">Your phone (notification)</MudSelectItem>
-                                        <MudSelectItem Value="SendTarget.Webhook">A web address (webhook)</MudSelectItem>
-                                    </MudSelect>
-                                </div>
-                                @if (step.SendTo == SendTarget.BotChat)
-                                {
-                                    <BotPicker Bots="State.Bots" Value="@step.BotId" ValueChanged="v => step.BotId = v" Label="Whose chat" />
-                                }
-                                else if (step.SendTo == SendTarget.Webhook)
-                                {
-                                    <MudTextField Variant="Variant.Outlined" Margin="Margin.Dense" Label="Web address" @bind-Value="step.Url" Placeholder="https://example.com/hooks/hearth" />
-                                    <span class="muted small">Sent as JSON: the workflow, step, run and text.</span>
-                                }
-                                else if (step.SendTo == SendTarget.ChatApps)
-                                {
-                                    <span class="muted small">Goes to linked chats that have routine messages on, outside their quiet hours.</span>
-                                }
-                                <MudTextField Variant="Variant.Outlined" Margin="Margin.Dense" Lines="3" Label="Message" @bind-Value="step.Text" Placeholder="{{previous}}" />
-                                break;
-                            case StepKind.CodingAgent:
-                                @if (!Hub.Available)
-                                {
-                                    <span class="tiny-error">Coding agents run as programs on this computer: this only works in the desktop app, or a web host allowed to use the computer.</span>
-                                }
-                                <div class="row">
-                                    <MudSelect T="string" Label="Agent" Variant="Variant.Outlined" Margin="Margin.Dense" Dense="true" @bind-Value="step.AgentId">
-                                        @foreach (var a in AgentCatalog.All)
-                                        {
-                                            <MudSelectItem Value="@a.Id">@($"{a.Icon} {a.Name}{(_installed.Contains(a.Id) || _installed.Count == 0 ? "" : " (not found)")}")</MudSelectItem>
-                                        }
-                                    </MudSelect>
-                                    <MudTextField Variant="Variant.Outlined" Margin="Margin.Dense" Class="grow" Label="Folder it works in" @bind-Value="step.Folder" Placeholder="C:\Projects\my-app" />
-                                </div>
-                                <MudTextField Variant="Variant.Outlined" Margin="Margin.Dense" Lines="3" Label="The job" @bind-Value="step.Text"
-                                              Placeholder="@AgentHint" />
-                                <span class="muted small">Nobody is watching, so anything the agent's own settings don't allow is refused. Its run shows under Other agents.</span>
-                                break;
-                        }
-
-                        <div class="wf-chips" role="group" aria-label="@($"Add an answer to step {i + 1}")">
-                            <span class="muted small">Add:</span>
-                            @foreach (var name in Available(i))
-                            {
-                                <button type="button" class="chip" @onclick="() => Insert(step, name)">@("{{" + name + "}}")</button>
-                            }
-                        </div>
-                        <MudSwitch T="bool" Color="Color.Primary" @bind-Value="step.KeepGoingOnError" Class="check" Label="If this step fails, carry on (its answer is empty)" />
-                    </div>
-                }
-                @if (_wf.Steps.Count < Workflow.MaxSteps)
-                {
-                    <div class="wf-chips" role="group" aria-label="Add a step">
-                        @foreach (var k in Enum.GetValues<StepKind>())
-                        {
-                            var kind = k;
-                            <button type="button" class="chip" @onclick="() => AddStep(kind)">@($"＋ {KindIcon(kind)} {WorkflowStep.KindLabel(kind)}")</button>
-                        }
-                    </div>
-                }
-                @if (problems.Count > 0)
+                @if (issues.Count > 0)
                 {
                     <MudAlert Severity="Severity.Warning" Variant="Variant.Text" Dense="true" Class="hearth-alert">
-                        <b>Before it can run:</b>
-                        <ul class="wf-problems">@foreach (var p in problems) { <li>@p</li> }</ul>
+                        <b>@(issues.Count == 1 ? "1 thing to fix before it can run" : $"{issues.Count} things to fix before it can run")</b>
+                        @if (issues.Any(x => x.Step is not null)) { <span>@(" (marked in red below)")</span> }
+                        @if (issues.Where(x => x.Step is null).ToList() is { Count: > 0 } general)
+                        {
+                            <ul class="wf-problems">@foreach (var p in general) { <li>@p.Short</li> }</ul>
+                        }
                     </MudAlert>
                 }
             </MudPaper>
 
-            @if (!_isNew)
-            {
-                <MudPaper Class="card" Elevation="0">
-                    <div class="row">
-                        <span class="muted small grow">@($"Made {_wf.Created:MMM d, yyyy} · changed {_wf.Updated:MMM d, h:mm tt}")</span>
-                        <MudButton Variant="Variant.Text" Color="Color.Error" OnClick="Delete">@(_confirmDelete ? "Click again to delete it and its runs" : "Delete workflow")</MudButton>
+            <div class="wf-flow" role="group" aria-label="Steps, in order">
+                @{ var startOpen = _editing == StartId; }
+                <div class="@($"wf-node start{(startOpen ? " editing" : "")}")">
+                    <button type="button" class="wf-node-head" aria-expanded="@(startOpen ? "true" : "false")" @onclick="() => ToggleEdit(StartId)">
+                        <span class="wf-badge start" aria-hidden="true"><Icon Name="play" Size="13" /></span>
+                        <span class="wf-node-text">
+                            <span class="wf-node-title"><b>Starts</b></span>
+                            <span class="wf-node-summary">@(_wf.Trigger is null ? "When you click Run now" : _wf.DescribeTrigger())</span>
+                        </span>
+                        <span class="wf-edit">@(startOpen ? "Done" : "Change")</span>
+                    </button>
+                    @if (startOpen)
+                    {
+                        <div class="wf-node-body">
+                            <TriggerFields Routine="@(_wf.Trigger ?? _stash)" IsNew="_isNew" PollState="_pollState" Who="the workflow"
+                                           OfferManual="true" IsManual="@(_wf.Trigger is null)" IsManualChanged="SetManual" />
+                            @if (_wf.Trigger is { } trigger)
+                            {
+                                <span class="muted small">Steps can use what happened (the new mail, file, feed item or webhook body) by inserting "What started it".</span>
+                                @if (trigger.Polls)
+                                {
+                                    <div class="row">
+                                        <span class="muted small grow">@(trigger.LastRun is { } lr ? $"Last started {lr:MMM d, h:mm tt}" : "Hasn't started yet")</span>
+                                        <MudButton Variant="Variant.Text" Color="Color.Primary" Size="Size.Small" Disabled="@(_isNew || _busy)" OnClick="CheckNow">Check now</MudButton>
+                                    </div>
+                                }
+                                @if (_checkResult is not null) { <span class="muted small" role="status">@_checkResult</span> }
+                            }
+                            else
+                            {
+                                <span class="muted small">When you click Run now, you can give it text to work on. Steps use it by inserting "What started it".</span>
+                            }
+                        </div>
+                    }
+                </div>
+
+                @for (var n = 0; n < _wf.Steps.Count; n++)
+                {
+                    var i = n;
+                    var step = _wf.Steps[i];
+                    var editing = _editing == step.Id;
+                    var mine = issues.Where(x => x.Step == i).ToList();
+                    @AddGap(i, false)
+                    <div class="@($"wf-node{(editing ? " editing" : "")}{(mine.Count > 0 ? " problem" : "")}")" @key="step.Id">
+                        <button type="button" class="wf-node-head" aria-expanded="@(editing ? "true" : "false")" @onclick="() => ToggleEdit(step.Id)">
+                            <span class="wf-badge">@(i + 1)</span>
+                            <span class="wf-node-text">
+                                <span class="wf-node-title">
+                                    <b>@(string.IsNullOrWhiteSpace(step.Name) ? $"Step {i + 1}" : step.Name)</b>
+                                    <span class="muted small">@($"{KindIcon(step.Kind)} {WorkflowStep.KindLabel(step.Kind)}")</span>
+                                </span>
+                                <span class="wf-node-summary">
+                                    @foreach (var (isToken, part) in Segments(Summary(step)))
+                                    {
+                                        if (isToken) { <span class="wf-token" title="@TokenTitle(part)">@TokenLabel(part)</span> }
+                                        else { <text>@part</text> }
+                                    }
+                                </span>
+                                @foreach (var from in Incoming(i))
+                                {
+                                    <span class="wf-incoming">@from</span>
+                                }
+                            </span>
+                            <span class="wf-edit">@(editing ? "Done" : "Edit")</span>
+                        </button>
+                        @if (step.Kind is StepKind.Check or StepKind.Approval)
+                        {
+                            var ask = step.Kind == StepKind.Approval;
+                            <div class="wf-branches">
+                                <span class="wf-branch yes"><Icon Name="check" Size="14" /><span>@(ask ? "If you say yes: " : "If yes: ")<b>@JumpText(step.IfYes, step.IfYesStep, i)</b></span></span>
+                                <span class="wf-branch no"><Icon Name="x" Size="14" /><span>@(ask ? "If you say no, or don't answer: " : "If no: ")<b>@JumpText(step.IfNo, step.IfNoStep, i)</b></span></span>
+                            </div>
+                        }
+                        @if (mine.Count > 0)
+                        {
+                            <ul class="wf-step-problems">@foreach (var p in mine) { <li>@p.Short</li> }</ul>
+                        }
+                        @if (editing)
+                        {
+                            <div class="wf-node-body">
+                                <div class="row">
+                                    <MudSelect T="StepKind" Label="Type of step" Variant="Variant.Outlined" Margin="Margin.Dense" Dense="true" Value="step.Kind" ValueChanged="k => SetKind(step, k)">
+                                        @foreach (var k in Enum.GetValues<StepKind>())
+                                        {
+                                            <MudSelectItem Value="k">@($"{KindIcon(k)} {WorkflowStep.KindLabel(k)}")</MudSelectItem>
+                                        }
+                                    </MudSelect>
+                                    <MudTextField T="string" Variant="Variant.Outlined" Margin="Margin.Dense" Class="grow" Label="Step name" MaxLength="40"
+                                                  HelperText="Later steps use its answer by this name." Value="step.Name" ValueChanged="v => RenameStep(step, v)" />
+                                </div>
+
+                                @switch (step.Kind)
+                                {
+                                    case StepKind.AskBot:
+                                        <BotPicker Bots="State.Bots" Value="@step.BotId" ValueChanged="v => step.BotId = v" Label="Which bot" />
+                                        <div class="wf-textbox" @ref="_textBox">
+                                            <MudTextField Variant="Variant.Outlined" Margin="Margin.Dense" Lines="3" Label="What to ask it" @bind-Value="step.Text"
+                                                          Placeholder="For example: Sum up what started it in three bullet points." />
+                                        </div>
+                                        @InsertRow(step, i)
+                                        <span class="muted small">The bot uses its own tools and skills. Anything it would send or change needs your OK (see More options).</span>
+                                        break;
+                                    case StepKind.AskModel:
+                                        <div class="wf-textbox" @ref="_textBox">
+                                            <MudTextField Variant="Variant.Outlined" Margin="Margin.Dense" Lines="3" Label="What to ask" @bind-Value="step.Text"
+                                                          Placeholder="For example: Rewrite the last answer as a friendly two-line message." />
+                                        </div>
+                                        @InsertRow(step, i)
+                                        <span class="muted small">Your main model answers, with no tools, so it's quick. Good for summing up, rewording or sorting.</span>
+                                        break;
+                                    case StepKind.Check:
+                                        var source = CheckSource(step, i);
+                                        <MudSelect T="string" Label="What to check" Variant="Variant.Outlined" Margin="Margin.Dense" Dense="true"
+                                                   Value="source" ValueChanged="v => SetCheckSource(step, v)" ToStringFunc="v => SourceLabel(v, i)">
+                                            @foreach (var option in SourceOptions(i))
+                                            {
+                                                <MudSelectItem Value="@option">@SourceLabel(option, i)</MudSelectItem>
+                                            }
+                                        </MudSelect>
+                                        @if (source == CustomSource)
+                                        {
+                                            <div class="wf-textbox" @ref="_textBox">
+                                                <MudTextField Variant="Variant.Outlined" Margin="Margin.Dense" Lines="2" Label="Text to check" @bind-Value="step.Text" />
+                                            </div>
+                                            @InsertRow(step, i)
+                                        }
+                                        <div class="row">
+                                            <MudSelect T="CheckKind" Label="Is it a yes when it" Variant="Variant.Outlined" Margin="Margin.Dense" Dense="true" @bind-Value="step.Check">
+                                                <MudSelectItem Value="CheckKind.Contains">contains any of these words</MudSelectItem>
+                                                <MudSelectItem Value="CheckKind.NotContains">contains none of these words</MudSelectItem>
+                                                <MudSelectItem Value="CheckKind.IsEmpty">is empty</MudSelectItem>
+                                                <MudSelectItem Value="CheckKind.NotEmpty">isn't empty</MudSelectItem>
+                                                <MudSelectItem Value="CheckKind.AskModel">gets a yes from the model to a question</MudSelectItem>
+                                            </MudSelect>
+                                            @if (step.Check is CheckKind.Contains or CheckKind.NotContains)
+                                            {
+                                                <MudTextField Variant="Variant.Outlined" Margin="Margin.Dense" Class="grow" Label="Words (separate with |)" @bind-Value="step.CheckValue" Placeholder="urgent | deadline" />
+                                            }
+                                            else if (step.Check == CheckKind.AskModel)
+                                            {
+                                                <MudTextField Variant="Variant.Outlined" Margin="Margin.Dense" Class="grow" Label="Yes-or-no question" @bind-Value="step.CheckValue" Placeholder="Does it need a reply today?" />
+                                            }
+                                        </div>
+                                        <JumpPicker Label="If yes, then" Steps="_wf.Steps" Index="i" Jump="step.IfYes" Target="@step.IfYesStep" Changed="j => { step.IfYes = j.jump; step.IfYesStep = j.target; }" />
+                                        <JumpPicker Label="If no, then" Steps="_wf.Steps" Index="i" Jump="step.IfNo" Target="@step.IfNoStep" Changed="j => { step.IfNo = j.jump; step.IfNoStep = j.target; }" />
+                                        break;
+                                    case StepKind.Approval:
+                                        <div class="wf-textbox" @ref="_textBox">
+                                            <MudTextField Variant="Variant.Outlined" Margin="Margin.Dense" Lines="3" Label="What to ask you" @bind-Value="step.Text"
+                                                          Placeholder="For example: Send this reply?" />
+                                        </div>
+                                        @InsertRow(step, i)
+                                        <MudSelect T="int" Label="Wait for your answer" Variant="Variant.Outlined" Margin="Margin.Dense" Dense="true" @bind-Value="step.WaitHours">
+                                            @foreach (var h in new[] { 1, 4, 12, 24, 48, 72 })
+                                            {
+                                                <MudSelectItem Value="h">@(h switch { 1 => "Up to 1 hour", 24 => "Up to a day", 48 => "Up to 2 days", 72 => "Up to 3 days", _ => $"Up to {h} hours" })</MudSelectItem>
+                                            }
+                                            @if (step.WaitHours is not (1 or 4 or 12 or 24 or 48 or 72))
+                                            {
+                                                <MudSelectItem Value="@step.WaitHours">@($"Up to {step.WaitHours} hours")</MudSelectItem>
+                                            }
+                                        </MudSelect>
+                                        <JumpPicker Label="If you say yes, then" Steps="_wf.Steps" Index="i" Jump="step.IfYes" Target="@step.IfYesStep" Changed="j => { step.IfYes = j.jump; step.IfYesStep = j.target; }" />
+                                        <JumpPicker Label="If you say no, or don't answer in time, then" Steps="_wf.Steps" Index="i" Jump="step.IfNo" Target="@step.IfNoStep" Changed="j => { step.IfNo = j.jump; step.IfNoStep = j.target; }" />
+                                        <span class="muted small">The question shows in your Inbox and in the run, and on your phone and in chat apps if approvals go there.</span>
+                                        break;
+                                    case StepKind.Send:
+                                        <MudSelect T="SendTarget" Label="Send to" Variant="Variant.Outlined" Margin="Margin.Dense" Dense="true" @bind-Value="step.SendTo">
+                                            <MudSelectItem Value="SendTarget.BotChat">A bot's chat in Hearth</MudSelectItem>
+                                            <MudSelectItem Value="SendTarget.ChatApps">Linked chat apps (Telegram, Discord, Slack…)</MudSelectItem>
+                                            <MudSelectItem Value="SendTarget.Phone">Your phone (notification)</MudSelectItem>
+                                            <MudSelectItem Value="SendTarget.Webhook">A web address (webhook)</MudSelectItem>
+                                        </MudSelect>
+                                        @if (step.SendTo == SendTarget.BotChat)
+                                        {
+                                            <BotPicker Bots="State.Bots" Value="@step.BotId" ValueChanged="v => step.BotId = v" Label="Whose chat" />
+                                        }
+                                        else if (step.SendTo == SendTarget.Webhook)
+                                        {
+                                            <MudTextField Variant="Variant.Outlined" Margin="Margin.Dense" Label="Web address" @bind-Value="step.Url" Placeholder="https://example.com/hooks/hearth" />
+                                            <span class="muted small">Sent as JSON: the workflow, step, run and message.</span>
+                                        }
+                                        else if (step.SendTo == SendTarget.ChatApps)
+                                        {
+                                            <span class="muted small">Goes to linked chats that have routine messages on, outside their quiet hours.</span>
+                                        }
+                                        <div class="wf-textbox" @ref="_textBox">
+                                            <MudTextField Variant="Variant.Outlined" Margin="Margin.Dense" Lines="3" Label="Message" @bind-Value="step.Text" />
+                                        </div>
+                                        @InsertRow(step, i)
+                                        break;
+                                    case StepKind.CodingAgent:
+                                        @if (!Hub.Available)
+                                        {
+                                            <span class="tiny-error">Coding agents run as programs on this computer: this only works in the desktop app, or a web host allowed to use the computer.</span>
+                                        }
+                                        <div class="row">
+                                            <MudSelect T="string" Label="Agent" Variant="Variant.Outlined" Margin="Margin.Dense" Dense="true" @bind-Value="step.AgentId">
+                                                @foreach (var a in AgentCatalog.All)
+                                                {
+                                                    <MudSelectItem Value="@a.Id">@($"{a.Icon} {a.Name}{(_installed.Contains(a.Id) || _installed.Count == 0 ? "" : " (not found)")}")</MudSelectItem>
+                                                }
+                                            </MudSelect>
+                                            <MudTextField Variant="Variant.Outlined" Margin="Margin.Dense" Class="grow" Label="Folder it works in" @bind-Value="step.Folder" Placeholder="C:\Projects\my-app" />
+                                        </div>
+                                        <div class="wf-textbox" @ref="_textBox">
+                                            <MudTextField Variant="Variant.Outlined" Margin="Margin.Dense" Lines="3" Label="The job" @bind-Value="step.Text"
+                                                          Placeholder="For example: Fix the bug described in what started it, run the tests, and say what you changed." />
+                                        </div>
+                                        @InsertRow(step, i)
+                                        <span class="muted small">Nobody is watching, so anything the agent's own settings don't allow is refused. Its run shows under Other agents.</span>
+                                        break;
+                                }
+
+                                <MudSwitch T="bool" Color="Color.Primary" @bind-Value="step.KeepGoingOnError" Class="check" Label="If this step fails, carry on (its answer is empty)" />
+                                <div class="wf-step-tools">
+                                    <MudButton Variant="Variant.Text" Size="Size.Small" Disabled="@(i == 0)" OnClick="() => Move(i, -1)" aria-label="@($"Move step {i + 1} up")"><Icon Name="arrow-up" Size="15" /> Up</MudButton>
+                                    <MudButton Variant="Variant.Text" Size="Size.Small" Disabled="@(i == _wf.Steps.Count - 1)" OnClick="() => Move(i, 1)" aria-label="@($"Move step {i + 1} down")"><Icon Name="arrow-down" Size="15" /> Down</MudButton>
+                                    <MudButton Variant="Variant.Text" Size="Size.Small" Color="Color.Error" OnClick="() => RemoveStep(i)" aria-label="@($"Remove step {i + 1}")"><Icon Name="trash-2" Size="15" /> Remove</MudButton>
+                                    <span class="spacer"></span>
+                                    <MudButton Variant="Variant.Filled" Color="Color.Primary" Size="Size.Small" OnClick="() => _editing = null">Done</MudButton>
+                                </div>
+                            </div>
+                        }
                     </div>
-                </MudPaper>
-            }
+                }
+                @AddGap(_wf.Steps.Count, true)
+                <div class="wf-node end">
+                    <span class="wf-badge end" aria-hidden="true"><Icon Name="check" Size="13" /></span>
+                    <span class="muted">Finished</span>
+                </div>
+            </div>
+
+            <MudPaper Class="card" Elevation="0">
+                <details class="advanced wf-more">
+                    <summary>More options</summary>
+                    <MudTextField Variant="Variant.Outlined" Margin="Margin.Dense" Lines="2" Label="What it's for (optional)" @bind-Value="_wf.Description" MaxLength="500" />
+                    <MudSelect T="int" Label="When a bot needs your OK" Variant="Variant.Outlined" Margin="Margin.Dense" Dense="true" @bind-Value="_wf.ApprovalWaitHours">
+                        <MudSelectItem Value="0">Skip it, and carry on without it</MudSelectItem>
+                        <MudSelectItem Value="1">Ask me, and wait up to 1 hour</MudSelectItem>
+                        <MudSelectItem Value="4">Ask me, and wait up to 4 hours</MudSelectItem>
+                        <MudSelectItem Value="12">Ask me, and wait up to 12 hours</MudSelectItem>
+                        <MudSelectItem Value="24">Ask me, and wait up to a day</MudSelectItem>
+                        @if (_wf.ApprovalWaitHours is > 0 and not (1 or 4 or 12 or 24))
+                        {
+                            <MudSelectItem Value="@_wf.ApprovalWaitHours">@($"Ask me, and wait up to {_wf.ApprovalWaitHours} hours")</MudSelectItem>
+                        }
+                    </MudSelect>
+                    @if (!_isNew)
+                    {
+                        <div class="row">
+                            <span class="muted small grow">@($"Made {_wf.Created:MMM d, yyyy} · changed {_wf.Updated:MMM d, h:mm tt}")</span>
+                            <MudButton Variant="Variant.Text" Color="Color.Error" OnClick="Delete">@(_confirmDelete ? "Click again to delete it and its runs" : "Delete workflow")</MudButton>
+                        </div>
+                    }
+                </details>
+            </MudPaper>
         }
         else
         {
-            <MudPaper Class="card" Elevation="0">
-                <MudTextField Variant="Variant.Outlined" Margin="Margin.Dense" Lines="2" Label="Text for {{trigger}} (optional)" @bind-Value="_input" MaxLength="20000" />
-                <div class="row">
-                    <span class="muted small grow">@($"The last {WorkflowStore.MaxRuns} runs are kept.")</span>
-                    <MudButton Variant="Variant.Filled" Color="Color.Primary" Disabled="@_busy" OnClick="() => RunNow(true)"><Icon Name="play" Size="16" /> Run now</MudButton>
-                </div>
-            </MudPaper>
+            <div class="row">
+                <span class="muted small grow">@($"Newest first. The last {WorkflowStore.MaxRuns} runs are kept.")</span>
+                <MudButton Variant="Variant.Filled" Color="Color.Primary" Disabled="@_busy" OnClick="StartRun"><Icon Name="play" Size="16" /> Run now</MudButton>
+            </div>
             @if (_runs.Count == 0)
             {
-                <p class="muted">No runs yet.</p>
+                <p class="muted">No runs yet. Click Run now to try it.</p>
             }
             @foreach (var r in _runs)
             {
@@ -330,7 +470,7 @@ else
                         <span class="grow muted small">@($"{run.Started:MMM d, h:mm tt} · {run.StartedBy} · {Took(run)}")</span>
                         @if (run.ConversationId is { } chatId)
                         {
-                            <a class="small" href="@($"c/{chatId}")">Behind the scenes</a>
+                            <a class="small" href="@($"c/{chatId}")" title="The hidden chat where its bots did their work">Bots' chat</a>
                         }
                         @if (run.Active)
                         {
@@ -392,7 +532,7 @@ else
                         </ol>
                         @if (run.TriggerPayload is { Length: > 0 } payload)
                         {
-                            <details class="advanced"><summary>@("What started it ({{trigger}})")</summary><pre class="wf-pre">@payload</pre></details>
+                            <details class="advanced"><summary>What started it</summary><pre class="wf-pre">@payload</pre></details>
                         }
                     }
                 </MudPaper>
@@ -403,22 +543,35 @@ else
 
 @code {
     [Parameter] public string? Id { get; set; }
-    private const string ApprovalHint = "Send this reply?\n\n{{Draft}}";
-    private const string AgentHint = "Fix the bug described here, run the tests, and say what you changed:\n{{trigger}}";
     [SupplyParameterFromQuery(Name = "run")] public string? RunId { get; set; }
+    /// <summary>"1": show the ways to start a new workflow.</summary>
+    [SupplyParameterFromQuery(Name = "new")] public string? New { get; set; }
+    /// <summary>"1": open the Run now panel (from ▶ Run in the list, for a workflow that needs text).</summary>
+    [SupplyParameterFromQuery(Name = "start")] public string? Start { get; set; }
+
+    private const string StartId = "start", CustomSource = "custom", StepSource = "step:";
 
     private List<Workflow> _list = [];
     private readonly Dictionary<string, WorkflowRun?> _lastRuns = [];
     private Workflow? _wf;
-    private bool _isNew, _loaded, _busy, _confirmDelete;
+    private bool _isNew, _loaded, _busy, _confirmDelete, _choosing, _runPanel;
     private Routine _stash = new();
     private TriggerState? _pollState;
     private List<WorkflowRun> _runs = [];
     private readonly HashSet<string> _open = [];
     private readonly HashSet<string> _installed = [];
+    /// <summary>Check steps where the user chose to type the text to check.</summary>
+    private readonly HashSet<string> _customCheck = [];
     private string _tab = "steps";
-    private string _input = "";
-    private string? _error, _note, _checkResult, _loadedId, _shownRun;
+    private string _input = "", _describe = "";
+    private string? _error, _note, _checkResult, _loadedId, _shownRun, _startedFor, _drafter, _editing;
+    /// <summary>Where the "add a step" choices are open (an index in the steps), if anywhere.</summary>
+    private int? _addAt;
+    /// <summary>The main text box of the step being edited (only one is open at a time), for Insert.</summary>
+    private ElementReference _textBox;
+    /// <summary>The Run now panel, and whether it just opened (so it's scrolled into view once it's drawn).</summary>
+    private ElementReference _runPanelRef;
+    private bool _revealRun;
 
     private IReadOnlyList<TabBar.Item> Tabs =>
     [
@@ -441,6 +594,7 @@ else
         {
             _loadedId = null;
             _wf = null;
+            _choosing = New == "1";
             await LoadListAsync();
             return;
         }
@@ -451,6 +605,11 @@ else
             _tab = "runs";
             _open.Add(runId);
         }
+        if (Start == "1" && _startedFor != Id && _wf is not null)
+        {
+            _startedFor = Id;
+            _runPanel = _revealRun = true;
+        }
     }
 
     private async Task LoadWorkflowAsync(string id)
@@ -458,13 +617,16 @@ else
         _loadedId = id;
         _tab = "steps";
         _error = _note = _checkResult = null;
-        _confirmDelete = false;
+        _confirmDelete = _runPanel = false;
+        _editing = null;
+        _addAt = null;
+        _customCheck.Clear();
         _isNew = id == "new";
         _stash = new Routine();
         if (_isNew)
         {
             _wf = new Workflow { Name = "" };
-            AddStep(State.Bots.Count > 0 ? StepKind.AskBot : StepKind.AskModel);
+            InsertStep(0, State.Bots.Count > 0 ? StepKind.AskBot : StepKind.AskModel);
             _runs = [];
         }
         else
@@ -474,11 +636,14 @@ else
             _pollState = _wf?.Trigger is { } t ? await TriggerStates.GetAsync(t.Id) : null;
         }
         _loaded = true;
-        if (Hub.Available && _installed.Count == 0)
-        {
-            try { foreach (var a in await Hub.StatusAsync()) if (a.Installed) _installed.Add(a.Def.Id); }
-            catch { /* the list just won't mark missing agents */ }
-        }
+        await LoadInstalledAgentsAsync();
+    }
+
+    private async Task LoadInstalledAgentsAsync()
+    {
+        if (!Hub.Available || _installed.Count > 0) return;
+        try { foreach (var a in await Hub.StatusAsync()) if (a.Installed) _installed.Add(a.Def.Id); }
+        catch { /* the list just won't mark missing agents */ }
     }
 
     private async Task LoadListAsync()
@@ -509,7 +674,42 @@ else
         State.NotifyChanged();
     }
 
+    // ------------------------------------------------------------------ starting a new one
+
+    private async Task FromTemplate(string id)
+    {
+        _error = null;
+        _busy = true;
+        try
+        {
+            await LoadInstalledAgentsAsync();
+            var agent = Hub.Available ? AgentCatalog.All.FirstOrDefault(a => _installed.Contains(a.Id))?.Id ?? AgentCatalog.All[0].Id : null;
+            var wf = WorkflowTemplates.Build(id, State.Bots, agent);
+            var name = wf.Name;
+            for (var k = 2; _list.Any(w => w.Name.Equals(wf.Name, StringComparison.OrdinalIgnoreCase)); k++) wf.Name = $"{name} {k}";
+            await Store.SaveAsync(wf);
+            Nav.NavigateTo($"workflows/{wf.Id}");
+        }
+        catch (InvalidOperationException ex) { _error = ex.Message; }
+        finally { _busy = false; }
+    }
+
+    private void AskBotToDraft()
+    {
+        var text = _describe.Trim();
+        var bot = _drafter ?? State.Bots.FirstOrDefault()?.Id;
+        if (text.Length == 0 || bot is null) return;
+        Nav.NavigateTo($"bot/{bot}?draft=" + Uri.EscapeDataString("Draft a workflow: " + text));
+    }
+
     // ------------------------------------------------------------------ editing
+
+    private void ToggleEdit(string id)
+    {
+        _editing = _editing == id ? null : id;
+        _addAt = null;
+        _confirmDelete = false;
+    }
 
     private void SetManual(bool manual)
     {
@@ -522,12 +722,69 @@ else
         else _wf.Trigger ??= _stash;
     }
 
-    private void AddStep(StepKind kind)
+    /// <summary>A "+" between steps (or "Add a step" after the last), and the step choices when it's open.</summary>
+    private RenderFragment AddGap(int at, bool last) => __builder =>
+    {
+        var open = _addAt == at;
+        var full = _wf!.Steps.Count >= Workflow.MaxSteps;
+        <div class="@($"wf-gap{(last ? " last" : "")}")">
+            @if (!full)
+            {
+                @if (last)
+                {
+                    <MudButton Variant="Variant.Outlined" Color="Color.Primary" Size="Size.Small" Class="wf-add-last" aria-expanded="@(open ? "true" : "false")"
+                               OnClick="() => _addAt = open ? null : at"><Icon Name="plus" Size="15" /> Add a step</MudButton>
+                }
+                else
+                {
+                    <button type="button" class="wf-add" title="Add a step here" aria-label="@($"Add a step before step {at + 1}")" aria-expanded="@(open ? "true" : "false")"
+                            @onclick="() => _addAt = open ? null : at"><Icon Name="plus" Size="13" /></button>
+                }
+            }
+        </div>
+        @if (open && !full)
+        {
+            <div class="wf-addmenu" role="group" aria-label="Choose the kind of step">
+                @foreach (var k in Enum.GetValues<StepKind>())
+                {
+                    var kind = k;
+                    <button type="button" class="wf-kind" @onclick="() => InsertStep(at, kind)">
+                        <b>@($"{KindIcon(kind)} {WorkflowStep.KindLabel(kind)}")</b>
+                        <span class="muted small">@KindBlurb(kind)</span>
+                    </button>
+                }
+            </div>
+        }
+    };
+
+    /// <summary>Buttons that put an earlier answer (or the date, or what started it) where the cursor is.</summary>
+    private RenderFragment InsertRow(WorkflowStep step, int index) => __builder =>
+    {
+        <div class="wf-insert" role="group" aria-label="Insert into the text above">
+            <span class="muted small">Insert:</span>
+            @foreach (var (name, label) in Available(index))
+            {
+                var token = name;
+                <button type="button" class="chip" title="@("Adds {{" + token + "}}, which is filled in when it runs")" @onclick="() => InsertAsync(step, token)">@($"＋ {label}")</button>
+            }
+        </div>
+    };
+
+    private void InsertStep(int at, StepKind kind)
     {
         if (_wf is null || _wf.Steps.Count >= Workflow.MaxSteps) return;
         var step = new WorkflowStep { Kind = kind, Name = FreeName(kind) };
         Defaults(step);
-        _wf.Steps.Add(step);
+        _wf.Steps.Insert(Math.Clamp(at, 0, _wf.Steps.Count), step);
+        _editing = step.Id;
+        _addAt = null;
+    }
+
+    private void RemoveStep(int i)
+    {
+        if (_wf is null || i < 0 || i >= _wf.Steps.Count) return;
+        _wf.Steps.RemoveAt(i);
+        _editing = null;
     }
 
     private void SetKind(WorkflowStep step, StepKind kind)
@@ -544,6 +801,7 @@ else
         if (step.Kind == StepKind.CodingAgent && string.IsNullOrEmpty(step.AgentId))
             step.AgentId = (_installed.Count > 0 ? AgentCatalog.All.FirstOrDefault(a => _installed.Contains(a.Id)) : null)?.Id ?? AgentCatalog.All[0].Id;
         if (step.Kind == StepKind.Send && string.IsNullOrWhiteSpace(step.Text)) step.Text = "{{previous}}";
+        if (step.Kind == StepKind.Check && string.IsNullOrWhiteSpace(step.Text)) step.Text = "{{previous}}";
     }
 
     private static string BaseName(StepKind kind) => kind switch
@@ -584,23 +842,78 @@ else
         (_wf.Steps[i], _wf.Steps[j]) = (_wf.Steps[j], _wf.Steps[i]);
     }
 
-    /// <summary>What step i can put in: the built-ins, then the steps above it.</summary>
-    private List<string> Available(int i)
+    /// <summary>What step i can put in, with friendly names: what started it, the last answer, the steps above it, the date and time.</summary>
+    private List<(string Name, string Label)> Available(int i)
     {
-        var names = new List<string> { "trigger", "previous" };
-        names.AddRange(_wf!.Steps.Take(i).Select(s => s.Name.Trim()).Where(n => n.Length > 0 && !Workflow.Reserved.Contains(n)));
-        names.Add("date");
-        names.Add("time");
-        return names;
+        var list = new List<(string, string)> { ("trigger", "What started it"), ("previous", "The last answer") };
+        for (var j = 0; j < i && j < _wf!.Steps.Count; j++)
+        {
+            var name = _wf.Steps[j].Name.Trim();
+            if (name.Length > 0 && !Workflow.Reserved.Contains(name)) list.Add((name, $"Step {j + 1}: {name}"));
+        }
+        list.Add(("date", "Today's date"));
+        list.Add(("time", "The time"));
+        return list;
     }
 
-    private static void Insert(WorkflowStep step, string name)
+    private async Task InsertAsync(WorkflowStep step, string name)
     {
         var token = "{{" + name + "}}";
-        step.Text = step.Text.Length == 0 || char.IsWhiteSpace(step.Text[^1]) ? step.Text + token : step.Text + " " + token;
+        string? value = null;
+        try { value = await JS.InvokeAsync<string?>("hearth.insertAtCursor", _textBox, token); }
+        catch (Exception) { /* no cursor to go by: add it at the end */ }
+        step.Text = value ?? (step.Text.Length == 0 || char.IsWhiteSpace(step.Text[^1]) ? step.Text + token : step.Text + " " + token);
     }
 
+    // A check looks at the last answer, what started it, one earlier step's answer, or text the user types.
+    private IEnumerable<string> SourceOptions(int i)
+    {
+        yield return "previous";
+        yield return "trigger";
+        for (var j = 0; j < i && j < _wf!.Steps.Count; j++)
+            if (_wf.Steps[j].Name.Trim() is { Length: > 0 } name && !Workflow.Reserved.Contains(name)) yield return StepSource + name;
+        yield return CustomSource;
+    }
+
+    private string CheckSource(WorkflowStep step, int i)
+    {
+        if (_customCheck.Contains(step.Id)) return CustomSource;
+        var text = step.Text.Trim();
+        if (text.Length == 0 || IsToken(text, "previous")) return "previous";
+        if (IsToken(text, "trigger")) return "trigger";
+        var match = Regex.Match(text, @"^\{\{\s*([^{}]+?)\s*\}\}$");
+        if (match.Success && SourceOptions(i).Contains(StepSource + match.Groups[1].Value.Trim())) return StepSource + match.Groups[1].Value.Trim();
+        return CustomSource;
+    }
+
+    private static bool IsToken(string text, string name) => Regex.IsMatch(text, @"^\{\{\s*" + name + @"\s*\}\}$", RegexOptions.IgnoreCase);
+
+    private void SetCheckSource(WorkflowStep step, string source)
+    {
+        if (source == CustomSource)
+        {
+            _customCheck.Add(step.Id);
+            return;
+        }
+        _customCheck.Remove(step.Id);
+        step.Text = "{{" + (source.StartsWith(StepSource) ? source[StepSource.Length..] : source) + "}}";
+    }
+
+    private string SourceLabel(string? source, int i) => source switch
+    {
+        "previous" => "The last answer",
+        "trigger" => "What started it",
+        CustomSource => "Text I type",
+        { } s when s.StartsWith(StepSource) => $"The answer from {StepLabel(s[StepSource.Length..])}",
+        _ => "",
+    };
+
+    private string StepLabel(string name) => _wf!.Steps.FindIndex(s => s.Name.Trim().Equals(name, StringComparison.OrdinalIgnoreCase)) is var j and >= 0
+        ? $"step {j + 1} ({name})" : $"\"{name}\"";
+
     // ------------------------------------------------------------------ saving and running
+
+    private bool UsesTrigger => _wf?.Steps.Any(s => Placeholders.Names(s.AllText).Contains("trigger", StringComparer.OrdinalIgnoreCase)) == true;
 
     private async Task<bool> SaveCore()
     {
@@ -616,7 +929,7 @@ else
         var problems = _wf.Problems(State.Bots);
         if (_wf.Enabled && _wf.Trigger is not null && problems.Count > 0)
         {
-            _error = "Fix what's listed under Steps before turning it on, or turn it off to save it as a draft.";
+            _error = "Fix what's marked in red before turning it on, or turn it off to save it as a draft.";
             return false;
         }
         if (_wf.Enabled && _wf.Trigger is not null
@@ -650,9 +963,17 @@ else
         _busy = true;
         try
         {
-            if (await SaveCore()) _note = _wf!.Problems(State.Bots).Count > 0 ? "Saved as a draft." : "Saved.";
+            if (await SaveCore()) _note = _wf!.Problems(State.Bots).Count > 0 ? "Saved as a draft. Fix what's marked in red before it can run." : "Saved.";
         }
         finally { _busy = false; }
+    }
+
+    /// <summary>Run now: asks for text first when a step uses what started it; otherwise runs straight away.</summary>
+    private async Task StartRun()
+    {
+        if (_wf is null) return;
+        if (UsesTrigger) { _runPanel = _revealRun = true; return; }
+        await RunNow(false);
     }
 
     private async Task RunNow(bool withInput)
@@ -665,6 +986,7 @@ else
             if (problems.Count > 0)
             {
                 _tab = "steps";
+                _runPanel = false;
                 _error = "It can't run yet: " + problems[0];
                 return;
             }
@@ -673,6 +995,8 @@ else
             _runs = (await Store.RunsAsync(_wf.Id)).ToList();
             _open.Add(run.Id);
             _tab = "runs";
+            _runPanel = false;
+            _input = "";
         }
         catch (InvalidOperationException ex) { _error = ex.Message; }
         finally { _busy = false; }
@@ -681,6 +1005,12 @@ else
     private async Task QuickRun(Workflow w)
     {
         _error = null;
+        if (w.Steps.Any(s => Placeholders.Names(s.AllText).Contains("trigger", StringComparer.OrdinalIgnoreCase)))
+        {
+            // It works on text it's given: ask for it first.
+            Nav.NavigateTo($"workflows/{w.Id}?start=1");
+            return;
+        }
         _busy = true;
         try
         {
@@ -747,34 +1077,6 @@ else
         Nav.NavigateTo("workflows");
     }
 
-    private async Task AddExample()
-    {
-        _error = null;
-        var bot = State.Bots.FirstOrDefault();
-        var name = "Sort and share";
-        for (var k = 2; _list.Any(w => w.Name.Equals(name, StringComparison.OrdinalIgnoreCase)); k++) name = $"Sort and share {k}";
-        var wf = new Workflow
-        {
-            Name = name,
-            Description = "Sums up what it's given, and if it matters, asks you before posting it.",
-            Steps =
-            [
-                new WorkflowStep { Kind = StepKind.AskModel, Name = "Summary", Text = "Sum up this text in three short bullet points:\n\n{{trigger}}" },
-                new WorkflowStep { Kind = StepKind.Check, Name = "Matters", Text = "{{trigger}}", Check = CheckKind.AskModel,
-                    CheckValue = "Does this need someone to act on it soon?", IfYes = StepJump.Continue, IfNo = StepJump.Stop },
-                new WorkflowStep { Kind = StepKind.Approval, Name = "My OK", Text = "Post this summary?\n\n{{Summary}}", WaitHours = 4,
-                    IfYes = StepJump.Continue, IfNo = StepJump.Stop },
-                new WorkflowStep { Kind = StepKind.Send, Name = "Post", SendTo = SendTarget.BotChat, BotId = bot?.Id, Text = "Needs attention:\n\n{{Summary}}" },
-            ],
-        };
-        try
-        {
-            await Store.SaveAsync(wf);
-            Nav.NavigateTo($"workflows/{wf.Id}");
-        }
-        catch (InvalidOperationException ex) { _error = ex.Message; }
-    }
-
     // ------------------------------------------------------------------ display
 
     private static string KindIcon(StepKind kind) => kind switch
@@ -785,6 +1087,119 @@ else
         StepKind.Approval => "✋",
         StepKind.Send => "📤",
         _ => "🛠️",
+    };
+
+    private static string KindBlurb(StepKind kind) => kind switch
+    {
+        StepKind.AskBot => "A bot does it, with its own tools and skills.",
+        StepKind.AskModel => "A quick answer from your main model. No tools.",
+        StepKind.Check => "Test an answer, then carry on, stop, or skip ahead.",
+        StepKind.Approval => "Ask you yes or no, and wait for your answer.",
+        StepKind.Send => "Post to a bot's chat, chat apps, your phone or a web address.",
+        _ => "Hand a job to Claude Code, Codex or another coding agent.",
+    };
+
+    /// <summary>One line saying what a step does; {{tokens}} are shown as labels by the page.</summary>
+    private string Summary(WorkflowStep s) => s.Kind switch
+    {
+        StepKind.AskBot => $"Asks {BotName(s.BotId)}: {Said(s.Text)}",
+        StepKind.AskModel => $"Asks the model: {Said(s.Text)}",
+        StepKind.Check => CheckSummary(s),
+        StepKind.Approval => $"Asks you: {Said(s.Text)}",
+        StepKind.Send => $"To {SendWhere(s)}: {Said(s.Text)}",
+        _ => $"{AgentCatalog.All.FirstOrDefault(a => a.Id == s.AgentId)?.Name ?? "A coding agent"}{(string.IsNullOrWhiteSpace(s.Folder) ? "" : $" in {s.Folder}")}: {Said(s.Text)}",
+    };
+
+    private string CheckSummary(WorkflowStep s)
+    {
+        var subject = string.IsNullOrWhiteSpace(s.Text) ? "{{previous}}" : Brief(s.Text, 60);
+        var words = s.CheckValue.Split('|', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).Select(w => $"\"{w}\"").ToList();
+        return s.Check switch
+        {
+            CheckKind.Contains => $"Does {subject} contain {(words.Count == 0 ? "…" : string.Join(" or ", words))}?",
+            CheckKind.NotContains => $"Does {subject} contain none of {(words.Count == 0 ? "…" : string.Join(", ", words))}?",
+            CheckKind.IsEmpty => $"Is {subject} empty?",
+            CheckKind.NotEmpty => $"Does {subject} have anything in it?",
+            _ => $"Asks the model about {subject}: {Said(s.CheckValue)}",
+        };
+    }
+
+    private string BotName(string? id) => State.BotById(id)?.Name ?? "a bot";
+
+    private string SendWhere(WorkflowStep s) => s.SendTo switch
+    {
+        SendTarget.BotChat => $"{BotName(s.BotId)}'s chat",
+        SendTarget.ChatApps => "linked chat apps",
+        SendTarget.Phone => "your phone",
+        _ => Uri.TryCreate(s.Url, UriKind.Absolute, out var u) ? u.Host : "a web address",
+    };
+
+    private string JumpText(StepJump jump, string? target, int i)
+    {
+        if (jump == StepJump.Stop) return "end the run";
+        if (jump == StepJump.GoTo)
+        {
+            var j = _wf!.IndexOf(target ?? "");
+            return j > i ? $"skip to step {j + 1} ({_wf.Steps[j].Name})" : "pick a later step";
+        }
+        return i == _wf!.Steps.Count - 1 ? "finish" : "carry on to the next step";
+    }
+
+    /// <summary>The checks and approvals that can skip ahead to step i.</summary>
+    private IEnumerable<string> Incoming(int i)
+    {
+        var id = _wf!.Steps[i].Id;
+        for (var j = 0; j < i; j++)
+        {
+            var s = _wf.Steps[j];
+            if (s.Kind is not (StepKind.Check or StepKind.Approval)) continue;
+            if (s.IfYes == StepJump.GoTo && s.IfYesStep == id) yield return $"↪ Step {j + 1} skips here if {(s.Kind == StepKind.Approval ? "you say yes" : "yes")}";
+            if (s.IfNo == StepJump.GoTo && s.IfNoStep == id) yield return $"↪ Step {j + 1} skips here if {(s.Kind == StepKind.Approval ? "you say no" : "no")}";
+        }
+    }
+
+    private static string Said(string text) => string.IsNullOrWhiteSpace(text) ? "(not filled in yet)" : Brief(text);
+
+    /// <summary>The text on one line, cut short without breaking a {{token}}.</summary>
+    private static string Brief(string text, int max = 120)
+    {
+        var flat = Regex.Replace(text ?? "", @"\s+", " ").Trim();
+        if (flat.Length <= max) return flat;
+        var cut = flat[..max];
+        var open = cut.LastIndexOf("{{", StringComparison.Ordinal);
+        if (open >= 0 && cut.IndexOf("}}", open, StringComparison.Ordinal) < 0) cut = cut[..open];
+        return cut.TrimEnd() + "…";
+    }
+
+    private static readonly Regex TokenRx = new(@"\{\{\s*([^{}]+?)\s*\}\}", RegexOptions.Compiled);
+
+    /// <summary>Text and {{tokens}} in order, so tokens can be shown as labels.</summary>
+    private static IEnumerable<(bool IsToken, string Text)> Segments(string text)
+    {
+        var at = 0;
+        foreach (Match m in TokenRx.Matches(text))
+        {
+            if (m.Index > at) yield return (false, text[at..m.Index]);
+            yield return (true, m.Groups[1].Value.Trim());
+            at = m.Index + m.Length;
+        }
+        if (at < text.Length) yield return (false, text[at..]);
+    }
+
+    private static string TokenLabel(string name) => name.ToLowerInvariant() switch
+    {
+        "trigger" => "what started it",
+        "previous" => "the last answer",
+        "date" => "today's date",
+        "time" => "the time",
+        "workflow" => "the workflow's name",
+        _ => name,
+    };
+
+    private string TokenTitle(string name) => name.ToLowerInvariant() switch
+    {
+        "trigger" or "previous" or "date" or "time" or "workflow" => "Filled in when it runs",
+        _ => $"The answer from {StepLabel(name)}",
     };
 
     private static string StatusText(WorkflowRunStatus s) => s switch
@@ -830,6 +1245,14 @@ else
         t.TotalSeconds < 60 ? $"{Math.Max(0, t.TotalSeconds):0.#}s" : t.TotalMinutes < 60 ? $"{(int)t.TotalMinutes}m {t.Seconds}s" : $"{(int)t.TotalHours}h {t.Minutes}m";
 
     private static string Clip(string s, int n) => s.Length <= n ? s : s[..n] + "…";
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!_revealRun || !_runPanel) return;
+        _revealRun = false;
+        try { await JS.InvokeVoidAsync("hearth.reveal", _runPanelRef); }
+        catch (Exception) { /* the page went away, or scripts aren't ready yet */ }
+    }
 
     public override void Dispose()
     {

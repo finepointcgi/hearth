@@ -240,6 +240,29 @@ window.hearth = {
     textarea.style.height = "auto";
   },
   focus(el) { el?.focus(); },
+  // Brings a panel that just opened into view, and puts the cursor in its first text box (or its first button).
+  reveal(el) {
+    if (!el) return;
+    const reduce = matchMedia("(prefers-reduced-motion: reduce)").matches;
+    el.scrollIntoView({ block: "nearest", behavior: reduce ? "auto" : "smooth" });
+    el.querySelector("textarea, input, button")?.focus({ preventScroll: true });
+  },
+  // Puts text where the cursor was in the text box inside `container` (a textarea keeps its selection after losing
+  // focus), and returns the new value; null when there's no text box. The caller stores the value and re-renders.
+  insertAtCursor(container, text) {
+    const box = container?.querySelector("textarea, input[type=text]");
+    if (!box) return null;
+    const at = box.selectionStart ?? box.value.length, end = box.selectionEnd ?? at;
+    const before = box.value.slice(0, at), after = box.value.slice(end);
+    const pad = before.length > 0 && !/\s$/.test(before) ? " " : "";
+    const value = before + pad + text + after;
+    const caret = (before + pad + text).length;
+    // Set it here too: when Blazor then writes the same value, the browser leaves the cursor where it is.
+    box.value = value;
+    box.focus();
+    box.setSelectionRange(caret, caret);
+    return value;
+  },
 
   afterRender(scroller, force) {
     if (!scroller) return;

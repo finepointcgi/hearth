@@ -6,6 +6,7 @@
 @inject HeartbeatRunner Heartbeat
 @inject SettingsStore SettingsStore
 @inject IServiceProvider Services
+@inject Hearth.Core.Services.Workflows.WorkflowStore Workflows
 
 <aside class="sidebar">
     <div class="sidebar-head">
@@ -109,7 +110,6 @@
             <nav class="side-nav" aria-label="Bots">
                 <a class="@(Here("bots") ? "active" : "")" href="bots" @onclick="Close"><Icon Name="users" /> All bots and groups</a>
                 <a class="@(Here("agents") ? "active" : "")" href="agents" @onclick="Close"><Icon Name="terminal" /> Other agents</a>
-                <a class="@(Here("workflows") || Nav.ToBaseRelativePath(Nav.Uri).StartsWith("workflows/") ? "active" : "")" href="workflows" @onclick="Close"><Icon Name="workflow" /> Workflows</a>
                 <div class="conv-group">Your bots</div>
                 @foreach (var b in State.Bots)
                 {
@@ -118,6 +118,20 @@
                     </a>
                 }
                 @if (State.Bots.Count == 0) { <div class="muted pad small">No bots yet. Create one, or add the starter team from All bots.</div> }
+            </nav>
+            break;
+
+        case "workflows":
+            <a class="new-chat" href="workflows?new=1" @onclick="Close"><Icon Name="plus" /> New workflow</a>
+            <nav class="side-nav" aria-label="Workflows">
+                <a class="@(Here("workflows") ? "active" : "")" href="workflows" @onclick="Close"><Icon Name="workflow" /> All workflows</a>
+                @if (_workflows.Count > 0) { <div class="conv-group">Your workflows</div> }
+                @foreach (var w in _workflows)
+                {
+                    <a class="@(Here($"workflows/{w.Id}") ? "active" : "")" href="workflows/@w.Id" @onclick="Close" title="@w.DescribeTrigger()">
+                        <span class="@(w.Enabled && w.Trigger is not null ? "wf-dot on" : "wf-dot")" aria-hidden="true"></span><span class="grow-text">@w.Name<small>@(w.Trigger is null ? "When you run it" : w.Enabled ? w.DescribeTrigger() : "Off")</small></span>
+                    </a>
+                }
             </nav>
             break;
 
@@ -193,6 +207,7 @@
     private string _renameText = "";
     private string _section = "chats";
     private string? _heartbeatChat;
+    private List<Workflow> _workflows = [];
 
     private string SectionTitle => ShellSections.All.First(s => s.Id == _section).Title;
 
@@ -201,20 +216,30 @@
         _section = ShellSections.Current(Nav);
         Nav.LocationChanged += OnLocation;
         Computer.Changed += OnComputer;
+        Workflows.Changed += OnWorkflows;
         Approvals.Requested += OnApproval;
         Approvals.Resolved += OnApprovalResolved;
         try { _heartbeatChat = (await Heartbeat.StateAsync()).ConversationId; } catch { /* none yet */ }
+        await LoadWorkflowsAsync();
     }
 
     private void OnApproval(PendingApproval _) => InvokeAsync(StateHasChanged);
     private void OnApprovalResolved(PendingApproval _, bool __) => InvokeAsync(StateHasChanged);
     private void OnComputer() => InvokeAsync(StateHasChanged);
+    private void OnWorkflows() => InvokeAsync(async () => { await LoadWorkflowsAsync(); StateHasChanged(); });
+
+    private async Task LoadWorkflowsAsync()
+    {
+        try { _workflows = (await Workflows.ListAsync()).OrderBy(w => w.Name, StringComparer.OrdinalIgnoreCase).ToList(); }
+        catch { /* the list just stays as it was */ }
+    }
     private void OnLocation(object? s, LocationChangedEventArgs e) => InvokeAsync(() => { _section = ShellSections.Current(Nav); StateHasChanged(); });
 
     public override void Dispose()
     {
         Nav.LocationChanged -= OnLocation;
         Computer.Changed -= OnComputer;
+        Workflows.Changed -= OnWorkflows;
         Approvals.Requested -= OnApproval;
         Approvals.Resolved -= OnApprovalResolved;
         base.Dispose();

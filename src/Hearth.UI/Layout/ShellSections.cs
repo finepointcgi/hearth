@@ -11,7 +11,8 @@ public static class ShellSections
     [
         new("chats", "Chats", "message-circle", "", ["", "c", "bot"]),
         new("code", "Code", "terminal", "code", ["code"]),
-        new("bots", "Bots", "bot", "bots", ["bots", "agents", "workflows"]),
+        new("bots", "Bots", "bot", "bots", ["bots", "agents"]),
+        new("workflows", "Workflows", "workflow", "workflows", ["workflows"]),
         new("calendar", "Calendar", "calendar", "calendar", ["calendar"]),
         new("meetings", "Meetings", "mic", "meetings", ["meetings"]),
         new("inbox", "Inbox", "inbox", "dashboard", ["dashboard", "tasks", "usage"]),

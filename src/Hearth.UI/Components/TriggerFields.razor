@@ -63,8 +63,11 @@
                     <MudButton Variant="Variant.Text" Color="Color.Primary" Size="Size.Small" OnClick="() => Copy(url)">Copy</MudButton>
                     <MudButton Variant="Variant.Text" Color="Color.Primary" Size="Size.Small" title="Invalidates the old URL" OnClick="() => Routine.WebhookSecret = Routine.NewSecret()">New secret</MudButton>
                 </div>
-                <span class="muted small">POST anything (JSON, text, form) — the body is passed to @Who. Works with GitHub, Home Assistant, IFTTT/Zapier, cron and scripts:</span>
-                <code class="snippet">curl -X POST "@url" -H "Content-Type: application/json" -d '{"event":"test"}'</code>
+                <span class="muted small">Give this address to the service that should start @Who, such as GitHub, Home Assistant or IFTTT/Zapier. Whatever it sends is passed along.</span>
+                <details class="advanced">
+                    <summary>Show an example for scripts</summary>
+                    <code class="snippet">curl -X POST "@url" -H "Content-Type: application/json" -d '{"event":"test"}'</code>
+                </details>
                 @if (Platform.WebhookBaseUrl?.Contains("localhost") == true)
                 {
                     <span class="muted small">The desktop app only accepts webhooks from this computer. Use the web host to receive them from other machines.</span>

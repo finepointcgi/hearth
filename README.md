@@ -91,11 +91,12 @@ PC). **Paige** (planner) and **Jules** (comedian) are templates. A team set up b
   Feeds and pages record a baseline on the first check, so you only hear about *new* things.
   **▶ Test run / Check now** fires one immediately. Triggers run while the app is open; the web host
   runs them whenever the server is up.
-- **Workflows** (Bots → Workflows, [guide](docs/wiki/Workflows.md)): steps that run in order, each passing its answer
-  on with `{{placeholders}}`: ask a bot, ask the model, check (and end or skip ahead), ask you first, send (a bot's
-  chat, chat apps, your phone, a webhook), or hand a job to a coding agent. Run one by hand or with any routine
-  trigger. Each run is kept with every step's input and answer, and can be retried from any step. Bots draft
-  workflows from a plain request (`draft_workflow`), saved turned off for you to check.
+- **Workflows** (their own place in the left bar, [guide](docs/wiki/Workflows.md)): steps that run in order, each able
+  to use earlier answers: ask a bot, ask the model, check (and end or skip ahead), ask you first, send (a bot's chat,
+  chat apps, your phone, a webhook), or hand a job to a coding agent. The editor shows the steps as a flow, with
+  branches drawn in. Start from a template, from scratch, or by describing it to a bot (`draft_workflow`); drafts are
+  saved turned off for you to check. Run one by hand or with any routine trigger. Each run is kept with every step's
+  input and answer, and can be retried from any step.
 
 **Parallel helpers**: a coordinator can message several bots in one turn; they work at the same time.
 

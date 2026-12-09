@@ -100,8 +100,8 @@ The desktop app only accepts webhooks from the same computer. Use the web host.
 The desktop app only runs them while open. Install the background service or Docker.
 
 **A workflow won't run or turn on**
-Its **Steps** tab lists what to fix under **Before it can run**: a step without a bot, a `{{name}}` that isn't a step
-above it, or a skip to a step that isn't later. With an Outlook trigger, every bot and model step must use a local
+Its **Steps** tab says how many things need fixing and marks each step that has a problem in red: a step without a bot,
+an inserted answer from a step that isn't above it, or a skip to a step that isn't later. With an Outlook trigger, every bot and model step must use a local
 model, and coding agent steps aren't allowed.
 
 **A workflow run failed or stopped**

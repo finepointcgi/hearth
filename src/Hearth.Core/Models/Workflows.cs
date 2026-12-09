@@ -38,61 +38,68 @@ public sealed class Workflow
         new HashSet<string>(["trigger", "previous", "date", "time", "workflow"], StringComparer.OrdinalIgnoreCase);
 
     /// <summary>What stops it from running as set up, in plain words. Empty when it's ready.</summary>
-    public List<string> Problems(IReadOnlyCollection<Bot> bots)
+    public List<string> Problems(IReadOnlyCollection<Bot> bots) => Issues(bots).Select(i => i.Text).ToList();
+
+    /// <summary>The same problems, each with the step it belongs to (null: the whole workflow), for showing on that step.</summary>
+    public List<WorkflowIssue> Issues(IReadOnlyCollection<Bot> bots)
     {
-        var problems = new List<string>();
-        if (string.IsNullOrWhiteSpace(Name)) problems.Add("Give the workflow a name.");
-        if (Steps.Count == 0) problems.Add("Add at least one step.");
-        if (Steps.Count > MaxSteps) problems.Add($"A workflow has at most {MaxSteps} steps.");
+        var issues = new List<WorkflowIssue>();
+        if (string.IsNullOrWhiteSpace(Name)) issues.Add(new(null, "Give the workflow a name.", "Give the workflow a name."));
+        if (Steps.Count == 0) issues.Add(new(null, "Add at least one step.", "Add at least one step."));
+        if (Steps.Count > MaxSteps) issues.Add(new(null, $"A workflow has at most {MaxSteps} steps.", $"A workflow has at most {MaxSteps} steps."));
         var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         for (var i = 0; i < Steps.Count; i++)
         {
             var s = Steps[i];
             var label = $"Step {i + 1}" + (string.IsNullOrWhiteSpace(s.Name) ? "" : $" ({s.Name})");
-            if (string.IsNullOrWhiteSpace(s.Name)) problems.Add($"Step {i + 1} needs a name.");
-            else if (Reserved.Contains(s.Name.Trim())) problems.Add($"{label}: \"{s.Name}\" is taken by {{{{{s.Name.Trim().ToLowerInvariant()}}}}}. Pick another name.");
-            else if (!seen.Add(s.Name.Trim())) problems.Add($"{label}: another step has this name.");
-            else if (s.Name.Contains('{') || s.Name.Contains('}')) problems.Add($"{label}: a name can't contain {{ or }}.");
+            var at = i;
+            // "pick a bot." → "Step 2 (Post): pick a bot." for lists, "Pick a bot." on the step itself.
+            void Add(string detail) => issues.Add(new(at, $"{label}: {detail}", char.ToUpperInvariant(detail[0]) + detail[1..]));
+
+            if (string.IsNullOrWhiteSpace(s.Name)) issues.Add(new(i, $"Step {i + 1} needs a name.", "Give this step a name."));
+            else if (Reserved.Contains(s.Name.Trim())) Add($"\"{s.Name}\" is taken by {{{{{s.Name.Trim().ToLowerInvariant()}}}}}. Pick another name.");
+            else if (!seen.Add(s.Name.Trim())) Add("another step has this name.");
+            else if (s.Name.Contains('{') || s.Name.Contains('}')) Add("a name can't contain { or }.");
 
             switch (s.Kind)
             {
                 case StepKind.AskBot:
-                    if (s.BotId is null || bots.All(b => b.Id != s.BotId)) problems.Add($"{label}: pick a bot.");
-                    if (string.IsNullOrWhiteSpace(s.Text)) problems.Add($"{label}: say what to ask.");
+                    if (s.BotId is null || bots.All(b => b.Id != s.BotId)) Add("pick a bot.");
+                    if (string.IsNullOrWhiteSpace(s.Text)) Add("say what to ask.");
                     break;
                 case StepKind.AskModel:
-                    if (string.IsNullOrWhiteSpace(s.Text)) problems.Add($"{label}: say what to ask.");
+                    if (string.IsNullOrWhiteSpace(s.Text)) Add("say what to ask.");
                     break;
                 case StepKind.Check:
                     if (s.Check is CheckKind.Contains or CheckKind.NotContains or CheckKind.AskModel && string.IsNullOrWhiteSpace(s.CheckValue))
-                        problems.Add($"{label}: say what to look for.");
+                        Add("say what to look for.");
                     break;
                 case StepKind.Send:
-                    if (string.IsNullOrWhiteSpace(s.Text)) problems.Add($"{label}: say what to send.");
-                    if (s.SendTo == SendTarget.BotChat && (s.BotId is null || bots.All(b => b.Id != s.BotId))) problems.Add($"{label}: pick the bot's chat to post in.");
+                    if (string.IsNullOrWhiteSpace(s.Text)) Add("say what to send.");
+                    if (s.SendTo == SendTarget.BotChat && (s.BotId is null || bots.All(b => b.Id != s.BotId))) Add("pick the bot's chat to post in.");
                     if (s.SendTo == SendTarget.Webhook && !(Uri.TryCreate(s.Url, UriKind.Absolute, out var u) && u.Scheme is "http" or "https"))
-                        problems.Add($"{label}: give the full web address (https://…) to send to.");
+                        Add("give the full web address (https://…) to send to.");
                     break;
                 case StepKind.CodingAgent:
-                    if (string.IsNullOrWhiteSpace(s.AgentId)) problems.Add($"{label}: pick an agent.");
-                    if (string.IsNullOrWhiteSpace(s.Folder)) problems.Add($"{label}: give the folder it works in.");
-                    if (string.IsNullOrWhiteSpace(s.Text)) problems.Add($"{label}: say what it should do.");
+                    if (string.IsNullOrWhiteSpace(s.AgentId)) Add("pick an agent.");
+                    if (string.IsNullOrWhiteSpace(s.Folder)) Add("give the folder it works in.");
+                    if (string.IsNullOrWhiteSpace(s.Text)) Add("say what it should do.");
                     break;
             }
             if (s.Kind is StepKind.Check or StepKind.Approval)
                 foreach (var (jump, target, which) in new[] { (s.IfYes, s.IfYesStep, "yes"), (s.IfNo, s.IfNoStep, "no") })
                     if (jump == StepJump.GoTo && (target is null || IndexOf(target) <= i))
-                        problems.Add($"{label}: \"if {which}\" must go to a later step.");
+                        Add($"\"if {which}\" must go to a later step.");
 
             foreach (var name in Placeholders.Names(s.AllText))
             {
                 if (Reserved.Contains(name)) continue;
-                var at = Steps.FindIndex(x => x.Name.Trim().Equals(name, StringComparison.OrdinalIgnoreCase));
-                if (at < 0) problems.Add($"{label}: there's no step called \"{name}\" for {{{{{name}}}}}.");
-                else if (at >= i) problems.Add($"{label}: {{{{{name}}}}} isn't ready yet. A step can only use the answers of steps above it.");
+                var from = Steps.FindIndex(x => x.Name.Trim().Equals(name, StringComparison.OrdinalIgnoreCase));
+                if (from < 0) Add($"there's no step called \"{name}\" for {{{{{name}}}}}.");
+                else if (from >= i) Add($"{{{{{name}}}}} isn't ready yet. A step can only use the answers of steps above it.");
             }
         }
-        return problems;
+        return issues;
     }
 
     /// <summary>How it starts, in words.</summary>
@@ -101,6 +108,10 @@ public sealed class Workflow
     /// <summary>A separate copy to edit, or to run while the original is edited.</summary>
     public Workflow Clone() => System.Text.Json.JsonSerializer.Deserialize<Workflow>(System.Text.Json.JsonSerializer.Serialize(this))!;
 }
+
+/// <summary>One thing to fix. <paramref name="Step"/> is the step's index, or null for the whole workflow;
+/// <paramref name="Short"/> is the message without the "Step 2 (Post):" label, for showing on the step itself.</summary>
+public sealed record WorkflowIssue(int? Step, string Text, string Short);
 
 public enum StepKind { AskBot, AskModel, Check, Approval, Send, CodingAgent }
 
