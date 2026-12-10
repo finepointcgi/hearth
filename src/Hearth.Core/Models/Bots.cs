@@ -38,6 +38,11 @@ public sealed class BotAbilities
     public CodePermissionMode CodeMode { get; set; } = CodePermissionMode.Ask;
     public bool Images { get; set; } = true;
     public bool Documents { get; set; } = true;
+    /// <summary>
+    /// With Documents on: the only documents it searches, by id, or "folder:{id}" for every file from a linked folder.
+    /// Empty = the whole library.
+    /// </summary>
+    public List<string> DocumentIds { get; set; } = [];
     public bool Skills { get; set; } = true;
     public bool MessageBots { get; set; } = true;
     public bool Mcp { get; set; } = true;

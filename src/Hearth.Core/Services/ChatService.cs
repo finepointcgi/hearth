@@ -952,6 +952,8 @@ public sealed class ChatService(
         // Nothing is learned automatically from a chat with Outlook content: memories, people notes and skills reach
         // every bot and model.
         if (conv.HasOutlookContent && settings.OutlookMail.LocalModelsOnly) learn = false;
+        // Nor from a temporary chat: it's meant to leave nothing behind.
+        if (conv.Temporary) learn = false;
         // Helpers count too: delegated bots often do the real multi-step work.
         var reflect = learn && reply.Error is null && reply.Content.Length > 0 && settings.SkillLearning.Enabled
                       && lastUser.RoutineName != "Heartbeat" // routine check-ins aren't methods worth keeping

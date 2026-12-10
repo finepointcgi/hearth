@@ -31,6 +31,8 @@ public static class ServiceCollectionExtensions
         services.AddSingleton(sp => new MemoryStore(sp.GetRequiredService<IMemoryProvider>()));
         services.AddSingleton<BotStore>();
         services.AddSingleton<SkillStore>();
+        services.AddSingleton<PromptStore>();
+        services.AddSingleton<ModelDownloads>();
         services.AddSingleton<LoginVault>();
         services.AddSingleton<ActivityLog>();
         services.AddSingleton<ApprovalCenter>();

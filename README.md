@@ -35,14 +35,24 @@ Run it again any time to update after pulling new code or to change how Hearth r
 [Run a model server](#1-run-a-model-server) and [Run the app](#2-run-the-app).
 
 ## Features
-- Streaming replies with tokens/sec stats, stop, regenerate, edit-and-resend
+- Streaming replies with tokens/sec stats, stop (Esc), regenerate, edit-and-resend; earlier answers and edits are
+  kept as versions (‹ 1 / 2 ›)
+- Type while it answers: the next message waits and sends itself when the reply finishes
+- **Compare** two models side by side and keep the better answer
+- **Temporary chats**: not saved, not searchable, nothing learned
+- **Saved prompts** on `/` with `{{blanks}}` (Tab to the next) and `{{date}}`-style fill-ins; keyboard shortcuts
+  (Ctrl+/ lists them)
 - **Think** toggle: native Ollama `think` + `<think>` tag / `reasoning_content` parsing, collapsible thought process
 - **DeepSearch**: optional, via your own SearXNG instance, with cited source chips
 - **Personas**: Regular, Fun (sarcastic/irreverent), Concise, Coder, Tutor + custom instructions
 - Image attachments for vision models (llava, gemma3, qwen2.5vl, llama3.2-vision…), downscaled on device
-- Chat history saved as JSON on the device, search, pin, rename, auto-titles, copy chat as Markdown
+- Chat history saved as JSON on the device, search, pin, rename, folders (drag and drop), auto-titles, copy chat as
+  Markdown
+- Document search by meaning and by keyword together; each bot can be limited to the documents you pick
+- Download Ollama models from inside Hearth (Settings, or the start page when there are none)
 - Multiple server profiles (switch between your PC's Ollama, a GPU box's vLLM, etc.)
-- Markdown with tables and code blocks with copy buttons; model HTML and non-http links are blocked
+- Markdown with tables, math (KaTeX) and Mermaid diagrams, and code blocks with copy buttons; model HTML and
+  non-http links are blocked
 - Dark/light themes (default: the flame icon's orange on warm charcoal), built-in colour themes, your own theme
   (Settings → Appearance, with copy and paste to share it); mobile drawer layout, safe-area aware
 

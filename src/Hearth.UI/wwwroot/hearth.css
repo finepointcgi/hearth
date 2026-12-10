@@ -177,10 +177,6 @@ code { font-family: var(--mono); font-size: .9em; background: var(--bg-3); paddi
 .search-box { display: flex; align-items: center; gap: .4rem; background: var(--bg); border: 1px solid var(--line); border-radius: var(--radius-sm); padding: 0 .6rem; color: var(--muted); }
 .search-box:focus-within { border-color: var(--brand); }
 .search-box input:where(:not([class*="mud-"])) { border: 0; background: transparent; padding: .45rem 0; flex: 1; min-width: 0; font-size: .9rem; outline: none; }
-.bot-strip { display: flex; gap: .3rem; align-items: center; padding: .1rem .2rem; flex-wrap: wrap; }
-.bot-strip a { display: inline-flex; border-radius: 50%; }
-.bot-strip a:hover { outline: 2px solid var(--line-strong); outline-offset: 1px; }
-.bot-strip-more { width: 26px; height: 26px; place-items: center; display: inline-grid !important; color: var(--muted); border: 1px dashed var(--line-strong); }
 .conv-list { flex: 1; overflow-y: auto; margin: 0 -.25rem; padding: 0 .25rem; }
 .conv-group { font-size: .72rem; color: var(--muted); padding: .85rem .5rem .3rem; font-weight: 600; letter-spacing: .02em; }
 .conv { display: flex; align-items: center; border-radius: var(--radius-sm); position: relative; }
@@ -463,8 +459,10 @@ code { font-family: var(--mono); font-size: .9em; background: var(--bg-3); paddi
 
 /* ---------- skills & triggers ---------- */
 .slash-menu { margin: 0 .3rem .45rem; background: var(--bg-2); border: 1px solid var(--line); border-radius: 14px; padding: .3rem; display: flex; flex-direction: column; max-height: 260px; overflow-y: auto; }
-.slash-item { display: flex; gap: .5rem; align-items: center; background: none; border: 0; text-align: left; padding: .45rem .6rem; border-radius: 9px; color: var(--text); min-width: 0; }
-.slash-item:hover { background: var(--bg-3); }
+.slash-item { display: flex; justify-content: flex-start; gap: .5rem; align-items: center; background: none; border: 0; text-align: left; padding: .45rem .6rem; border-radius: 9px; color: var(--text); min-width: 0; }
+.slash-item > b { flex-shrink: 0; white-space: nowrap; }
+.slash-item > .ellipsis { min-width: 0; }
+.slash-item:hover, .slash-item.active, .slash-menu:not(:has(.active)) .slash-item:first-of-type { background: var(--bg-3); }
 .skill-chip { display: inline-block; background: color-mix(in srgb, var(--brand) 20%, transparent); border: 1px solid color-mix(in srgb, var(--brand) 50%, transparent); border-radius: 7px; padding: 0 .4rem; font-size: .85em; margin-right: .2rem; }
 .event-box { max-width: 85%; margin-top: .3rem; font-size: .8rem; }
 .event-box summary { cursor: pointer; color: var(--muted); }
@@ -1503,6 +1501,128 @@ h1, h2, h3, .topbar-title { text-wrap: balance; }
 .wf-question { display: block; white-space: pre-wrap; margin-top: .25rem; }
 .wf-pre { white-space: pre-wrap; word-break: break-word; font-size: .8rem; max-height: 16rem; overflow: auto; margin: 0;
   background: var(--bg); border: 1px solid var(--line); border-radius: 8px; padding: .5rem .6rem; }
+
+/* ---------- one sidebar, like Open WebUI and Grok ----------
+   On wider screens the rail and the side panel share one surface, a shade off the chat, and the panel can be hidden
+   with the button at the top of the rail (html[data-sidebar="hidden"], remembered on this device by hearth.js). Phones
+   keep the bottom bar and the slide-in drawer. */
+.rail-toggle { display: grid; place-items: center; width: 40px; height: 36px; margin: -.35rem 0 .35rem; padding: 0; border: 0; border-radius: 10px;
+  background: none; color: var(--muted); cursor: pointer; transition: background-color .15s ease, color .15s ease; }
+.rail-toggle:hover { color: var(--text); background: var(--state-hover); }
+@media (min-width: 821px) {
+  .sidebar { background: var(--bg-rail); border-radius: 0; border-right: 1px solid var(--line); }
+  .sidebar .conv { --row: var(--bg-rail); }
+  .sidebar .conv:hover { --row: var(--bg-3); }
+  .sidebar .conv.active { --row: color-mix(in srgb, var(--brand) 14%, var(--bg-rail)); }
+  :root[data-sidebar="hidden"] .sidebar { display: none; }
+  :root[data-sidebar="hidden"] .rail { border-right: 1px solid var(--line); }
+}
+@media (max-width: 820px) { .rail-toggle { display: none; } }
+
+/* Bots by name above the chats; "All bots" is quieter. */
+.side-bots { display: flex; flex-direction: column; }
+.side-bots .conv a { gap: .55rem; }
+.side-bots .conv a.side-bots-more { color: var(--muted); }
+.side-bots .conv a.side-bots-more:hover { color: var(--text); }
+.side-bots-more .icon { width: 22px; flex-shrink: 0; }
+
+/* Message box: a "+" for files, round like Grok's and Open WebUI's. */
+.composer-bar .chip.add-files { width: 34px; height: 34px; padding: 0; justify-content: center; border-radius: 50%; }
+
+/* A note on a message ("Posted by the workflow…", "Read-aloud failed…"): one quiet line, not a colored box. */
+.msg-notice { display: flex; align-items: center; gap: .4rem; margin: 0 0 .45rem; color: var(--muted); font-size: .82rem; line-height: 1.4; }
+.msg-notice .icon { flex-shrink: 0; }
+
+/* Chat text at 16px, the size Grok and Open WebUI read at (the rest of the app stays at 15px). */
+.msg .md, .msg .bubble { font-size: calc(1rem + 1px); }
+
+/* ---- Reply versions (‹ 2/3 ›) ---- */
+.msg-tools:has(.versions) { opacity: 1; }
+.versions { display: inline-flex; align-items: center; gap: .05rem; color: var(--muted); font-variant-numeric: tabular-nums; margin-right: .25rem; }
+.versions .small { min-width: 2.75rem; text-align: center; }
+.versions button:disabled { opacity: .35; cursor: default; background: none; }
+
+/* ---- Compare two models ---- */
+.chat { container-type: inline-size; }
+.compare { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: .75rem; width: min(1100px, calc(100cqi - 2rem)); align-self: center; }
+.compare-col { min-width: 0; border: 1px solid var(--line); border-radius: 14px; background: var(--bg-2); padding: .7rem .9rem .5rem; }
+.compare-head { display: flex; align-items: center; justify-content: space-between; gap: .5rem; margin-bottom: .5rem; font-size: .85rem; min-width: 0; }
+.compare-col .msg-tools { opacity: 1; }
+.model-picker .compare-btn { min-height: 32px; white-space: nowrap; }
+
+/* ---- Messages waiting to send ---- */
+.queued { max-width: calc(var(--chat-w) + 2rem); width: 100%; margin: 0 auto .4rem; padding: 0 1rem; display: flex; flex-direction: column; gap: .3rem; }
+.queued-item { display: flex; align-items: center; gap: .5rem; background: var(--bg-2); border: 1px dashed var(--line-strong); border-radius: 12px; padding: .35rem .5rem .35rem .7rem; font-size: .9rem; }
+.queued-item .icon { color: var(--muted); flex-shrink: 0; }
+.queued-item .ellipsis { flex: 1; min-width: 0; }
+.queued-item button { background: none; border: 0; color: var(--muted); padding: .3rem; border-radius: 6px; display: grid; cursor: pointer; }
+.queued-item button:hover { color: var(--text); background: var(--state-hover); }
+
+/* ---- Temporary chats ---- */
+.temp-toggle { min-height: 32px; }
+.temp-toggle.on { border-style: dashed; border-color: var(--brand); }
+.temp-note { display: flex; align-items: center; justify-content: center; gap: .5rem; color: var(--muted); font-size: .85rem; border: 1px dashed var(--line-strong); border-radius: 12px; padding: .45rem .75rem; text-align: center; }
+.temp-note .icon { flex-shrink: 0; }
+
+/* ---- Chat folders and the chat row menu ---- */
+.conv.menu-open .conv-actions { display: flex; }
+.conv-menu { position: absolute; right: .25rem; top: calc(100% + 2px); z-index: 31; min-width: 210px; background: var(--bg-2); border: 1px solid var(--line-strong); border-radius: var(--radius-md); box-shadow: var(--shadow); padding: .3rem; display: flex; flex-direction: column; }
+.conv-menu button { display: flex; justify-content: flex-start; align-items: center; gap: .55rem; background: none; border: 0; padding: .5rem .6rem; border-radius: var(--radius-sm); color: var(--text); text-align: left; font-size: .88rem; cursor: pointer; }
+.conv-menu button .icon { color: var(--muted); flex-shrink: 0; }
+.conv-menu button:hover { background: var(--state-hover); }
+.conv-menu button.danger, .conv-menu button.danger .icon { color: var(--danger); }
+.conv-group-btn.folder { color: var(--text); gap: .35rem; }
+.conv-group-btn.folder .icon { color: var(--muted); }
+.conv-group-btn.folder.drop { background: color-mix(in srgb, var(--brand) 16%, transparent); outline: 1px dashed var(--brand); border-radius: var(--radius-sm); }
+
+/* ---- Settings side list: a button that looks like its links ---- */
+.side-nav .side-nav-btn { display: flex; justify-content: flex-start; align-items: center; gap: .6rem; color: var(--text); background: none; border: 0; padding: .5rem .6rem; border-radius: var(--radius-sm); font-size: .92rem; text-align: left; cursor: pointer; font-family: inherit; }
+.side-nav .side-nav-btn .icon { color: var(--muted); flex-shrink: 0; }
+.side-nav .side-nav-btn:hover { background: var(--bg-3); }
+
+/* ---- Keyboard shortcuts ---- */
+.shortcuts { margin: auto; border: 1px solid var(--line-strong); border-radius: 16px; background: var(--bg-2); color: var(--text); padding: 1rem 1.25rem; width: min(460px, calc(100vw - 2rem)); box-shadow: var(--shadow); }
+.shortcuts::backdrop { background: rgb(0 0 0 / .45); }
+.shortcuts-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: .35rem; }
+.shortcuts-head h2 { font-size: 1.1rem; margin: 0; }
+.shortcuts dl { margin: 0 0 .6rem; }
+.shortcut { display: flex; align-items: center; justify-content: space-between; gap: 1rem; padding: .45rem 0; border-top: 1px solid var(--line); }
+.shortcut dd { margin: 0; font-size: .9rem; }
+.shortcut dt { order: 2; display: flex; gap: .25rem; flex-shrink: 0; }
+kbd { font: 600 .75rem/1 ui-monospace, SFMono-Regular, Consolas, monospace; background: var(--bg-3); border: 1px solid var(--line-strong); border-bottom-width: 2px; border-radius: 6px; padding: .25rem .4rem; color: var(--text); }
+
+/* ---- Saved prompts ---- */
+.slash-foot { padding: .4rem .6rem .2rem; margin-top: .2rem; border-top: 1px solid var(--line); text-decoration: none; }
+.slash-foot:hover { color: var(--text); }
+.prompt-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
+.prompt-row { display: flex; align-items: center; gap: .4rem; padding: .6rem .2rem; border-top: 1px solid var(--line); }
+.prompt-row:first-child { border-top: 0; }
+.prompt-row .grow-text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: .15rem; }
+.prompt-row small { color: var(--muted); }
+
+/* ---- A bot's documents ---- */
+.doc-picks { display: flex; flex-direction: column; border: 1px solid var(--line); border-radius: 12px; max-height: 320px; overflow-y: auto; margin-top: .6rem; }
+.doc-pick { display: flex !important; flex-direction: row !important; align-items: center; gap: .6rem; padding: .5rem .75rem; border-top: 1px solid var(--line); cursor: pointer; }
+.doc-pick:first-child { border-top: 0; }
+.doc-pick .ellipsis { flex: 1; min-width: 0; }
+.doc-pick .icon { color: var(--muted); flex-shrink: 0; }
+.doc-pick input { accent-color: var(--brand); width: 1rem; height: 1rem; flex-shrink: 0; }
+
+/* ---- Downloading models ---- */
+.model-dl { display: flex; flex-direction: column; gap: .5rem; margin-top: .4rem; }
+.model-dl-picks { display: flex; flex-wrap: wrap; gap: .4rem; }
+.model-dl-picks .chip:disabled { opacity: .7; cursor: default; }
+.model-dl-row { display: flex; align-items: center; gap: .6rem; flex-wrap: wrap; font-size: .9rem; }
+.model-dl-row progress { flex: 1; min-width: 120px; height: 8px; accent-color: var(--brand); }
+.connect-help p.plain { color: var(--muted); }
+
+/* ---- Math (KaTeX) and diagrams (Mermaid) in replies ---- */
+.md .katex-display { overflow-x: auto; overflow-y: hidden; padding: .2rem 0; }
+.md .code-bar > span { margin-right: auto; }
+.md pre.diagram-shown > code { display: none; }
+.md pre:not(.diagram-shown) > .diagram-view { display: none; }
+.diagram-view { white-space: normal; font-family: var(--font, system-ui, sans-serif); background: var(--bg); border-radius: 8px; padding: .75rem; overflow-x: auto; text-align: center; }
+.diagram-view svg { max-width: 100%; height: auto; }
 
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; scroll-behavior: auto !important; }

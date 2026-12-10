@@ -18,6 +18,8 @@
 @inject Hearth.Core.Services.Meetings.MeetingRecorder Meetings
 @inject Hearth.Core.Services.Mail.OutlookMailIndex OutlookMail
 @inject IAppPaths Paths
+@inject DocumentStore Documents
+@inject LinkedFolders LinkedFolders
 
 <header class="topbar">
     <MudIconButton Size="Size.Small" Class="only-mobile" title="Menu" aria-label="Menu" OnClick="OpenSidebar"><Icon Name="panel-left" /></MudIconButton>
@@ -238,6 +240,47 @@
             @if (!State.Settings.Tools.Sandbox.Enabled)
             {
                 <span class="muted small">The code sandbox is off (Settings → Tools and MCP), so commands run on this computer either way, asking first.</span>
+            }
+        </MudPaper>
+    }
+
+    @if (_bot.Abilities.Documents)
+    {
+        <MudPaper Class="card" Elevation="0">
+            <h3>Documents</h3>
+            <div class="seg" role="radiogroup" aria-label="Which documents it searches">
+                <button class="@(!_pickDocs ? "on" : "")" role="radio" aria-checked="@((!_pickDocs) ? "true" : "false")" @onclick="() => { _pickDocs = false; _bot.Abilities.DocumentIds.Clear(); }">
+                    <b>Your whole library</b><span class="muted small">Everything on the Documents page, linked folders included</span>
+                </button>
+                <button class="@(_pickDocs ? "on" : "")" role="radio" aria-checked="@((_pickDocs) ? "true" : "false")" @onclick="() => _pickDocs = true">
+                    <b>Only the ones you pick</b><span class="muted small">For example, an HR bot that searches only HR files</span>
+                </button>
+            </div>
+            @if (_pickDocs)
+            {
+                @if (_docChoices.Count == 0)
+                {
+                    <p class="muted small">Your library is empty. Add files on the <a href="documents">Documents</a> page.</p>
+                }
+                else
+                {
+                    <div class="doc-picks" role="group" aria-label="Documents it can search">
+                        @foreach (var (key, label, detail, folder) in _docChoices)
+                        {
+                            var k = key;
+                            <label class="doc-pick">
+                                <input type="checkbox" checked="@_bot.Abilities.DocumentIds.Contains(k)" @onchange="e => PickDoc(k, e.Value is true)" />
+                                <Icon Name="@(folder ? "folder" : "file-text")" Size="16" />
+                                <span class="ellipsis">@label</span>
+                                <small class="muted">@detail</small>
+                            </label>
+                        }
+                    </div>
+                    @if (_bot.Abilities.DocumentIds.Count == 0)
+                    {
+                        <span class="muted small">Nothing picked yet, so it still searches the whole library.</span>
+                    }
+                }
             }
         </MudPaper>
     }
@@ -544,6 +587,34 @@
     private List<Hearth.Core.Services.Memory> _memories = [];
     private IReadOnlyList<(ITool tool, string? reason)> _catalog = [];
 
+    private bool _pickDocs;
+    /// <summary>What a bot can be limited to: linked folders (all their files), then documents added by hand.</summary>
+    private List<(string key, string label, string detail, bool folder)> _docChoices = [];
+
+    private async Task LoadDocChoicesAsync()
+    {
+        try
+        {
+            var docs = await Documents.ListAsync();
+            var folders = await LinkedFolders.ListAsync();
+            _docChoices =
+            [
+                .. folders.Where(f => docs.Any(d => d.FolderId == f.Id))
+                    .Select(f => (DocumentStore.FolderPrefix + f.Id, Path.GetFileName(f.Path.TrimEnd('/', '\\')) is { Length: > 0 } n ? n : f.Path,
+                        $"Linked folder · {docs.Count(d => d.FolderId == f.Id)} files", true)),
+                .. docs.Where(d => d.FolderId is null).OrderBy(d => d.Name, StringComparer.OrdinalIgnoreCase)
+                    .Select(d => (d.Id, d.Name, $"Added {d.AddedAt:MMM d}", false)),
+            ];
+        }
+        catch { _docChoices = []; }
+    }
+
+    private void PickDoc(string key, bool on)
+    {
+        _bot!.Abilities.DocumentIds.Remove(key);
+        if (on) _bot.Abilities.DocumentIds.Add(key);
+    }
+
     protected override async Task OnParametersSetAsync()
     {
         _isNew = Id == "new";
@@ -554,6 +625,8 @@
             ? new Bot { Emoji = "🤖", Name = "", Title = "" }
             : System.Text.Json.JsonSerializer.Deserialize<Bot>(System.Text.Json.JsonSerializer.Serialize(existing))!;
         _ownVault = !string.IsNullOrWhiteSpace(_bot.Abilities.ObsidianVault);
+        _pickDocs = _bot.Abilities.DocumentIds.Count > 0;
+        await LoadDocChoicesAsync();
         _recordProblem = Meetings.Problem();
         _outlookProblem = OutlookMail.Problem();
         _catalog = await BuiltIns.CatalogAsync(State.Settings);

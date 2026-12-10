@@ -16,7 +16,7 @@ public static class ShellSections
         new("calendar", "Calendar", "calendar", "calendar", ["calendar"]),
         new("meetings", "Meetings", "mic", "meetings", ["meetings"]),
         new("inbox", "Inbox", "inbox", "dashboard", ["dashboard", "tasks", "usage"]),
-        new("library", "Library", "library", "skills", ["skills", "documents", "memory", "files", "teach", "learned"]),
+        new("library", "Library", "library", "skills", ["skills", "prompts", "documents", "memory", "files", "teach", "learned"]),
         new("settings", "Settings", "settings", "settings", ["settings", "connections", "permissions", "tools", "computer", "backup"]),
     ];
 
