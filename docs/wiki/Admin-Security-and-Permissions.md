@@ -12,7 +12,7 @@ without asking, and how secrets are protected.
 | Docker | Anyone who can reach port 8080; **always set `HEARTH_PASSWORD`** |
 | Tailscale (`tailscale serve`) | Only your own devices on your tailnet, over HTTPS |
 
-The **Phone** connections page warns in red if Hearth is reachable from your network without a password.
+**Settings → Phone and remote access** warns in red if Hearth is reachable from your network without a password.
 
 ### Single password
 
@@ -26,7 +26,7 @@ in with the same password at `/login`; `/signout` signs out. Two endpoints stay 
 
 ![Settings → Accounts](images/settings-accounts.png)
 
-**Settings → General and models → Accounts** gives each person their own Hearth: their own bots, chats, memories,
+**Settings → Accounts** (web host only) gives each person their own Hearth: their own bots, chats, memories,
 documents, people notes, Google/Microsoft connections, routines and Telegram, all separate. Everyone signs in with
 their name and password.
 
@@ -67,13 +67,17 @@ Buttons at the bottom:
 ### Always allowed
 
 When you click **Always allow** on an approval, it's listed here ("*bot* may run *tool* without asking"). **Ask again**
-takes it back. Phone calls and saving drafts in Outlook on this PC never offer **Always allow**; set the area itself
-to Allow above if a routine needs it.
+takes it back. Phone calls and saving drafts in Outlook on this PC never offer **Always allow** or **Allow for this
+request**; set the area itself to Allow above if a routine needs it.
+
+**Allow for this request** is the narrower choice: the tool runs without asking only until the current reply ends. It
+doesn't cover a call held because the bot read untrusted content (web pages, email) after you said yes. Every call it
+lets through is written to the activity log ("Allowed earlier for this request").
 
 ### Outlook content stays on local models
 
-With **Only local models** on (Connections → Microsoft → Outlook on this PC, the default), a chat that has used mail or
-calendar from Outlook on this PC is marked 🔒 and:
+With **Only local models** on (Settings → Microsoft 365 and Outlook → Outlook on this PC, the default), a chat that
+has used mail or calendar from Outlook on this PC is marked 🔒 and:
 
 - uses only model servers on this computer or your network, for every reply, title, summary and check (cloud backup
   servers are skipped; if none is local, the reply stops with an explanation);
@@ -93,6 +97,17 @@ Not covered: what a local model chooses to send through other tools it has (web 
 AI agents), and
 backups to a folder you choose (chats are included; the Outlook index isn't). Turn off abilities an email bot doesn't
 need; Iris has none of them.
+
+### Pictures of your screen stay on local models
+
+With **Only local models** on (Settings → Desktop app, the default), a chat with a picture taken by
+[Ask about your screen](Chatting.md#ask-about-your-screen) is marked 🔒 and follows the same rules: local model servers
+only, nothing sent to other agents, chat apps, notifications or webhooks, no chat search, and nothing learned
+automatically. Other chats can't read it, and routines and other bots' messages never land in it. The same limits apply:
+a local model's other tools, and backups to a folder you choose, aren't covered.
+
+Hearth doesn't check the picture for CUI, ITAR or other markings. Turn this off only if your screen never shows
+controlled information, or your cloud service is approved for it.
 
 ### What bots did (audit log)
 
@@ -114,6 +129,25 @@ first, with the reason shown**, even where it normally wouldn't.
 - Areas you set to **Allow** still run.
 - Routines and tasks with no one to ask skip those actions.
 - Inbox emails and event-triggered routines start out guarded.
+
+## Marking banner
+
+**Settings → Appearance → Marking banner** shows a marking, for example *CUI*, in a colored bar across the top of every
+page: green, purple, blue, red, orange or yellow. Chats copied with **Copy chat as Markdown** get the marking at the top
+and bottom. Leave the text empty for no banner.
+
+IT can set the banner with environment variables on the computer or server that runs Hearth. Then it can't be changed
+in the app.
+
+| Variable | Meaning |
+|---|---|
+| `HEARTH_MARKING` | The banner text, for example `CUI` |
+| `HEARTH_MARKING_COLOR` | `green` (the default), `purple`, `blue`, `red`, `orange` or `yellow` |
+
+The banner is a label only: it doesn't check content or limit where content goes. For that, use
+[Permissions](#permissions-what-bots-may-do) and the local-model rules for
+[Outlook](#outlook-content-stays-on-local-models) and
+[pictures of your screen](#pictures-of-your-screen-stay-on-local-models).
 
 ## Secrets
 
