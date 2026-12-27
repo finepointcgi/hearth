@@ -712,17 +712,23 @@ public sealed class AgentHub : IAsyncDisposable
 
     private async Task<ClaudeOutcome> RunClaudeOnceAsync(AgentRun run, string cli, string text, List<string> allowed, CancellationToken ct)
     {
-        var psi = await LaunchAsync(run, cli, ClaudeArgs(run, text, allowed));
+        var psi = await LaunchAsync(run, cli, ClaudeArgs(run, allowed));
         using var process = Process.Start(psi) ?? throw new InvalidOperationException("Couldn't start Claude Code.");
-        process.StandardInput.Close();
+        using var kill = ct.Register(() => { try { process.Kill(true); } catch { } });
         var errors = new StringBuilder();
         var errTask = Task.Run(async () =>
         {
             while (await process.StandardError.ReadLineAsync() is { } l) lock (errors) { errors.AppendLine(l); if (errors.Length > 8000) errors.Remove(0, errors.Length - 8000); }
         });
+        // The job goes in through stdin: a long one doesn't fit on a Windows command line (32,767 characters).
+        try
+        {
+            await process.StandardInput.BaseStream.WriteAsync(Encoding.UTF8.GetBytes(text), ct);
+            process.StandardInput.Close();
+        }
+        catch (IOException) { } // it stopped before reading the job: its own error is reported below
         var denials = new List<(string, JsonNode?)>();
         var gotResult = false;
-        using var kill = ct.Register(() => { try { process.Kill(true); } catch { } });
         while (await process.StandardOutput.ReadLineAsync(ct) is { } line)
         {
             if (line.Length == 0 || line[0] != '{') continue;
@@ -743,9 +749,9 @@ public sealed class AgentHub : IAsyncDisposable
         return new ClaudeOutcome(denials);
     }
 
-    public static List<string> ClaudeArgs(AgentRun run, string text, IReadOnlyList<string> allowed)
+    public static List<string> ClaudeArgs(AgentRun run, IReadOnlyList<string> allowed)
     {
-        var args = new List<string> { "-p", text, "--output-format", "stream-json", "--verbose", "--permission-mode",
+        var args = new List<string> { "-p", "--output-format", "stream-json", "--verbose", "--permission-mode",
             run.Mode switch { AgentMode.ReadOnly => "plan", AgentMode.AcceptEdits => "acceptEdits", AgentMode.FullAuto => "bypassPermissions", _ => "default" } };
         if (run.SessionId is { } sid) { args.Add("--resume"); args.Add(sid); }
         if (allowed.Count > 0) { args.Add("--allowedTools"); args.AddRange(allowed); }

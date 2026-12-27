@@ -70,12 +70,13 @@ public sealed partial class ClaudeCodeClient(ProviderProfile profile, PlatformIn
     {
         var cli = Cli();
         Directory.CreateDirectory(WorkDir);
-        var system = BuildSystemPrompt(req);
+        // In a file, not an argument: with many tools it's longer than a Windows command line may be (32,767 characters).
+        using var system = new PromptFile(WorkDir, BuildSystemPrompt(req));
         var userBlocks = BuildInput(req);
 
         var psi = new ProcessStartInfo(cli)
         {
-            WorkingDirectory = WorkDir, // empty folder: no CLAUDE.md or project settings get picked up
+            WorkingDirectory = WorkDir, // Hearth's own folder: no CLAUDE.md or project settings get picked up
             RedirectStandardInput = true, RedirectStandardOutput = true, RedirectStandardError = true,
             UseShellExecute = false, CreateNoWindow = true,
             StandardOutputEncoding = Encoding.UTF8,
@@ -84,7 +85,7 @@ public sealed partial class ClaudeCodeClient(ProviderProfile profile, PlatformIn
                  {
                      "-p", "--input-format", "stream-json", "--output-format", "stream-json", "--verbose",
                      "--include-partial-messages", "--no-session-persistence", "--strict-mcp-config",
-                     "--setting-sources", "", "--tools", "", "--model", req.Model, "--system-prompt", system,
+                     "--setting-sources", "", "--tools", "", "--model", req.Model, "--system-prompt-file", system.Path,
                  })
             psi.ArgumentList.Add(a);
         if (req.Think) { psi.ArgumentList.Add("--effort"); psi.ArgumentList.Add("high"); }
@@ -183,6 +184,30 @@ public sealed partial class ClaudeCodeClient(ProviderProfile profile, PlatformIn
             .Any(k => error.Contains(k, StringComparison.OrdinalIgnoreCase));
 
     // ------------------------------------------------------------------ prompt building
+
+    /// <summary>A system prompt in a file of its own, deleted when the reply is finished.</summary>
+    private sealed class PromptFile : IDisposable
+    {
+        private const string Prefix = "system-prompt-";
+
+        public string Path { get; }
+
+        public PromptFile(string folder, string text)
+        {
+            // Left behind when Hearth was stopped in the middle of a reply.
+            foreach (var old in new DirectoryInfo(folder).EnumerateFiles(Prefix + "*.txt"))
+                if (old.LastWriteTimeUtc < DateTime.UtcNow.AddDays(-1)) Delete(old.FullName);
+            Path = System.IO.Path.Combine(folder, $"{Prefix}{Guid.NewGuid():N}.txt");
+            File.WriteAllText(Path, text);
+        }
+
+        public void Dispose() => Delete(Path);
+
+        private static void Delete(string path)
+        {
+            try { File.Delete(path); } catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+        }
+    }
 
     private static string BuildSystemPrompt(LlmRequest req)
     {
