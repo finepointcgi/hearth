@@ -176,8 +176,8 @@ public sealed class AgentHubTests : IAsyncDisposable
         Assert.Equal("Bash(dotnet test)", AgentHub.Rule(tool, input));
         Assert.Equal("Write", AgentHub.Rule("Write", JsonNode.Parse("""{"file_path":"x"}""")));
 
-        var args = AgentHub.ClaudeArgs(run, "carry on", ["Bash(dotnet test)"]);
-        Assert.Equal(["-p", "carry on", "--output-format", "stream-json", "--verbose", "--permission-mode", "default",
+        var args = AgentHub.ClaudeArgs(run, ["Bash(dotnet test)"]);
+        Assert.Equal(["-p", "--output-format", "stream-json", "--verbose", "--permission-mode", "default",
             "--resume", "abc", "--allowedTools", "Bash(dotnet test)"], args);
     }
 

@@ -176,15 +176,17 @@ public class ClaudeCodeTests
         var fake = Path.Combine(dir, "claude");
         var argsFile = Path.Combine(dir, "args.txt");
         var stdinFile = Path.Combine(dir, "stdin.txt");
+        var promptFile = Path.Combine(dir, "prompt.txt");
         await File.WriteAllTextAsync(fake, """
             #!/bin/bash
             printf '%s\0' "$@" > "ARGS_FILE"
             cat > "STDIN_FILE"
+            while [ $# -gt 0 ]; do [ "$1" = "--system-prompt-file" ] && cat "$2" > "PROMPT_FILE"; shift; done
             echo '{"type":"system","subtype":"init","model":"claude-haiku-5-5"}'
             echo '{"type":"stream_event","event":{"type":"content_block_delta","index":0,"delta":{"type":"thinking_delta","thinking":"hmm"}}}'
             echo '{"type":"stream_event","event":{"type":"content_block_delta","index":1,"delta":{"type":"text_delta","text":"On it. <tool_calls>[{\"name\":\"calculate\",\"arguments\":{\"expression\":\"6*7\"}}]</tool_calls>"}}}'
             echo '{"type":"result","subtype":"success","is_error":false,"result":"On it.","usage":{"input_tokens":12,"output_tokens":9}}'
-            """.Replace("ARGS_FILE", argsFile).Replace("STDIN_FILE", stdinFile));
+            """.Replace("ARGS_FILE", argsFile).Replace("STDIN_FILE", stdinFile).Replace("PROMPT_FILE", promptFile));
         File.SetUnixFileMode(fake, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
 
         var paths = new FixedPaths(dir);
@@ -210,7 +212,8 @@ public class ClaudeCodeTests
         Assert.Contains("--model", args);
         Assert.Equal("haiku", args[Array.IndexOf(args, "--model") + 1]);
         Assert.Equal("", args[Array.IndexOf(args, "--tools") + 1]); // Claude Code's own tools are off
-        Assert.Contains("<tool_calls>", args[Array.IndexOf(args, "--system-prompt") + 1]);
+        Assert.Contains("<tool_calls>", await File.ReadAllTextAsync(promptFile));
+        Assert.False(File.Exists(args[Array.IndexOf(args, "--system-prompt-file") + 1])); // deleted after the reply
         var input = JsonNode.Parse(await File.ReadAllTextAsync(stdinFile))!;
         Assert.Equal("6 times 7?", input["message"]!["content"]![0]!["text"]!.ToString());
         Directory.Delete(dir, true);
