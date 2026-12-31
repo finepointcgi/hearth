@@ -9,12 +9,14 @@ up to 50.
 Open **Bots** in the rail. From here you can:
 
 - **+ New bot** — make one from scratch.
-- **New group chat** — start a chat with several bots at once.
+- **New group chat** — start a chat with 2 to 6 bots at once.
 - **Add starter team** — seven bots already set up to work together: **Mai** (chief of staff), **Rhea** (researcher),
   **Theo** (software engineer), **Mika** (writer), **Vera** (reviewer), **Nora** (meeting note-taker) and **Iris** (email
   assistant; see [Outlook on this PC](Google-Microsoft-and-Email.md#outlook-on-this-pc)). **Paige** (planner)
   and **Jules** (comedian) are under **Templates**. Teams set up before the bots had people's names keep their bots; adding
   the starter team only adds the ones that are missing.
+- **Add engineering team** — shown when an MCP server for one of the engineering apps is on and its bot isn't on your
+  team yet. See [Engineering team](Admin-Tools-and-MCP.md#engineering-team).
 - **Chat** or **Edit** any bot from its card. The small icons on a card show its main abilities.
 
 ## Teamwork settings
@@ -45,8 +47,8 @@ after that it saves by itself. **Chat** opens a chat with it.
 - **What it does (instructions)** — what this bot does, how it works, its tone, what it should never do. This is the
   most important field.
 - **Picture** — **Change picture** opens the **Emoji**, **Color**, ready-made pictures, an upload button for your own
-  (PNG, JPEG, WebP or an animated GIF), and **While thinking**: how the picture moves while the bot works. Chat apps
-  show the emoji.
+  (PNG, JPEG, WebP or an animated GIF up to 1.5 MB), and **While thinking**: how the picture moves while the bot works.
+  Chat apps show the emoji.
 - **Coordinator ("chief of staff")** — routes work to the other bots and combines their results.
 - **Model** — **Model server** and **Model** for this bot. *Same as the app* uses whatever's active. You can put
   one bot on Claude and the rest on a local model; if a bot's server is down it falls back to the active server, then
@@ -64,18 +66,20 @@ after that it saves by itself. **Chat** opens a chat with it.
 
 ![Bot editor: Abilities](images/bot-editor-abilities.png)
 
-The tab's badge shows how many abilities are on (for example *6 on*). Start from a preset, or flip the switches one by
-one:
+The tab's name shows how many abilities are on, for example *Abilities (6 on)*. Start from a preset, or flip the
+switches one by one:
 
 | Preset | What it allows |
 |---|---|
 | **Safe Home** | Web search, your documents, calendar, pictures, skills and other bots. No email, files, code, browser, contacts, screen or meeting recording. |
 | **Careful Work** | Adds the browser, files, email, Google and Microsoft apps, contacts and connected tools. Code edits ask first; no screen control. |
-| **Full Power** | Everything, including your screen and keyboard, and code edits without asking each time. |
+| **Full Power** | Everything in Careful Work, plus your screen and keyboard, with code edits made without asking each time. |
 
-A preset leaves the bot's project folder, browser profile and desktop choice alone. Under the presets, a short summary
-says in plain words what the bot can do and what it can't touch; it says **Custom** once you've changed a switch by
-hand. Sending email still asks you first whatever the preset (see [Permissions](Admin-Security-and-Permissions.md)).
+A preset leaves the bot's project folder, browser profile and desktop choice alone. No preset changes the **Obsidian**
+switch, and only Safe Home changes **Outlook on this PC** and **Meeting notes** (it turns them off), so set those
+yourself. Under the presets, a short summary says in plain words what the bot can do and what it can't touch; it says
+**Custom** once you've changed a switch by hand. Sending email still asks you first whatever the preset (see
+[Permissions](Admin-Security-and-Permissions.md)).
 
 Simple on/off switches for what this bot may do. A **Needs setup** label means the ability also needs something set up
 elsewhere; it links there.
@@ -163,13 +167,19 @@ the tab.
 ## How bots work together
 
 **In a group chat**, you write normally and Hearth picks who answers (a quick routing call to the model), or you
-address someone with `@Name` / `@everyone`. A bot hands work on by mentioning a teammate, who replies next.
+address someone with `@Name` / `@everyone`. A bot hands work on by mentioning a teammate, who replies next. Mentioning
+a bot that isn't in the chat adds it, up to 6 bots.
 
-**Limits**, so bots can't loop forever: at most 8 bot replies per message (setting `MaxBotHops`) and two per bot.
+**Limits**, so bots can't loop forever: at most 8 bot replies per message (`MaxBotHops` in
+`settings.json`) and two per bot.
 
 **Bot-to-bot messages**: with the Teamwork ability, a bot can `message_bot` any teammate. The message and reply appear
 in the recipient's own chat (marked unread) and come back to the sender as a tool result. A coordinator can message
 several bots in one turn; they work at the same time.
+
+**Hiring**: when the same kind of work keeps coming up, a bot can propose a new teammate for it (`propose_new_bot`). You
+see the name, role, instructions and abilities, and the bot joins only if you approve. This needs **Bots take
+initiative** on (the default; see [Model servers](Admin-Model-Servers.md)).
 
 **Handing work to other agents**: bots can also pass coding jobs to Claude Code, Codex and friends. See
 [Other agents](Other-Agents.md).

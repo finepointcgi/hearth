@@ -60,9 +60,9 @@ only tell me if there's something new"*, *"…ask me before you send anything"*,
 
 | Trigger | Fires when | Settings | Where it works |
 |---|---|---|---|
-| ⏰ **On a schedule** | A time comes round | *Every day at*, *Weekdays at*, *Every week on*, *Every … minutes* | Everywhere |
+| ⏰ **On a schedule** | A time comes round | *Every day at*, *Weekdays at*, *Every week on*, *Every … minutes* (at least 5) | Everywhere |
 | 🪝 **Webhook** | Something POSTs to the routine's URL | URL + secret (shown once the bot is saved) | Web host; desktop only from the same computer |
-| 📁 **Folder** | A file matching a pattern is added or changed | Folder, pattern | Desktop / web host with local access |
+| 📁 **Folder** | A file matching a pattern is added or changed (sub-folders aren't watched) | Folder, pattern | Desktop / web host with local access |
 | 📰 **Feed** | A new item appears in an RSS/Atom feed | Feed URL, *check every N min* | Everywhere |
 | 🌐 **Page change** | A web page's readable text changes | Page URL, *check every N min* | Everywhere |
 | 📊 **A Google Sheet changes** | Rows are added or edited | Spreadsheet, optional range, interval | Needs [Google](Google-Microsoft-and-Email.md) |
@@ -74,7 +74,7 @@ only tell me if there's something new"*, *"…ask me before you send anything"*,
 What the bot receives with each trigger:
 
 - **Webhook**: the request body (JSON, text or form).
-- **Folder**: new and changed files; PDF, text and code are read and passed along.
+- **Folder**: new and changed files; PDF, text and code files under 15 MB are read and passed along.
 - **Feed / Page change**: the new items, or a diff of what changed. The first check only records a baseline, so you
   only hear about *new* things.
 - **Sheet**: new and edited rows, with the header row. Example: *"For each new lead, research the company and fill in
@@ -110,6 +110,9 @@ the desktop app only while it's running. On Windows it
 [keeps running when you close the window](Tour-of-the-Interface.md#the-flame-by-the-clock-windows-desktop-app), until you
 quit it or sign out; on macOS and Linux, closing the window quits. For dependable routines, install Hearth
 [as a service or in Docker](Admin-Installation-and-Hosting.md).
+
+If Hearth wasn't running at a routine's set time, the routine runs once Hearth is back that day. If it's more than 6
+hours late, or already the next day, that run is skipped.
 
 Failed routines and triggers show under **Needs you** on the [Inbox overview](Inbox-and-Tasks.md).
 

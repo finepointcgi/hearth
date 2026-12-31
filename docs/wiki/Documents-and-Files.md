@@ -24,19 +24,32 @@ misses them). The two rankings are merged, and passages near the top of both com
 
 ### Adding documents
 
-- **+ Add documents** — upload files one at a time. They show under **Library**.
+- **+ Add documents** — upload PDF, text, Markdown, CSV, HTML, data and code files, up to 50 at a time and 60 MB each.
+  They show under **Library**.
 - Attach a big file in a chat — it's added here automatically.
 - **Linked folders** — a folder on this computer that stays indexed: new and changed files are picked up within
   seconds, deleted ones drop out. Enter the path (e.g. `/Users/you/Projects/notes`) and **Link folder**. Hidden files
-  (`.env`, `.git`), dependencies and build output are skipped. **Sync now** re-indexes.
-- **Cloud folders** — a Google Drive or OneDrive folder kept searchable the same way. Changes are picked up about
-  every hour. Needs Google (Docs & Drive) or Microsoft 365 connected in
+  (`.env`, `.git`), dependencies and build output are skipped. **Sync now** re-indexes. Word, Excel and PowerPoint files
+  are read too. Up to 3,000 files a folder and 8 MB a file. You can't link a whole drive, your home folder or Hearth's
+  own data folder.
+- **Cloud folders** — a Google Drive folder (its link or exact name) or OneDrive folder (its path or a share link) kept
+  searchable the same way, up to 1,000 files and 15 MB a file. Changes are picked up about every hour, or click
+  **Sync now**. Needs Google (Docs & Drive) or Microsoft 365 connected in
   [Settings → Google or Microsoft 365 and Outlook](Google-Microsoft-and-Email.md).
 
 On a Mac, Hearth needs permission for Documents, Desktop and Downloads (System Settings → Privacy & Security) to link
 folders there.
 
-**Recent changes by bots** lists files bots changed in linked folders.
+### Let bots edit a linked folder
+
+Bots can only read linked folders until you switch on **Bots can edit** under one. Bots with the **Files** ability can
+then change its files, and bots with **Code** can run commands there. Each change shows a diff, asks first and can be
+undone. Commands run in the [code sandbox](Admin-Tools-and-MCP.md#code-sandbox) when it's on, which sees only that
+folder; otherwise they run on this computer and ask first. **Sandbox image for this project** sets a different
+container image, for example `mcr.microsoft.com/dotnet/sdk:10.0`. **Recent changes by bots** under the folder lists
+the last 8 changes, each with **Undo**.
+
+### Choose what a bot searches
 
 To let a bot search documents, turn on its **Documents** ability. By default it searches your whole library; under
 **Documents** in the bot's Abilities you can pick only certain documents and linked folders instead (for example, an HR
@@ -46,10 +59,11 @@ bot that searches only HR files).
 
 ![Library → Files](images/files.png)
 
-**Library → Files** collects everything bots made: files in the workspace folder and images from chats. Filter them
-(by name or folder), preview them, **Download**, **Delete**, or **Open chat** to see where a file came from. **Company
-templates** at the top sets the Word and PowerPoint templates bots' files start from (see [Company
-templates](#company-templates)).
+**Library → Files** collects everything bots made: files in the workspace folder and images from chats. Filter them by
+name, or by kind (**Images**, **Documents**, **Data**, **Code**), preview them and **Download** them. Workspace files
+also have **Delete**, and images made in a chat have **Open chat**. To browse a [linked folder](#adding-documents)
+here, click its name at the top (**Hearth files** goes back); **Link a folder** adds one. **Company templates** at the
+top sets the Word and PowerPoint templates bots' files start from (see [Company templates](#company-templates)).
 
 Word (`.docx`) files preview with their headings, lists, bold and italic, and tables. Excel (`.xlsx`) files show each
 sheet's first 200 rows. PowerPoint (`.pptx`) files show each slide's title, text, tables and speaker notes. PDFs show

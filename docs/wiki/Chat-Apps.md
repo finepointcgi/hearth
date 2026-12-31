@@ -10,8 +10,12 @@ Socket Mode.
 
 ## Pairing (all apps)
 
-After connecting an app, click **Get pairing code** and send that code to your bot from your own account. Only paired
-chats, and only the person who paired, can talk to Hearth. Everyone else is ignored.
+After connecting an app, click **Get pairing code** and send that code to your bot from your own account within 15
+minutes. Only paired chats, and only the person who paired, can talk to Hearth. Everyone else is ignored. In a group
+or channel, Hearth answers only when it's @mentioned or gets a `/` command.
+
+Each paired chat is listed on the app's card, where you can pick who answers in it or unlink it. If a connection drops,
+Hearth keeps retrying; **Reconnect** tries right away.
 
 ## Telegram
 
@@ -61,31 +65,44 @@ Shown only when Hearth runs on a Mac.
 
 ## What you can do from a chat app
 
-- Just message it, or send a **photo** (vision models see it), a **file** (PDF/text/code is read; big ones go to
-  Documents) or a **voice note** (transcribed; see [Voice](Voice-and-Images.md#voice-memos-and-recordings)).
-- Every reply has **🔄 Again · ✂️ Shorter · ➕ More** buttons (Telegram, Discord, Slack).
-- Tool approvals arrive as **Allow / Deny** buttons, including approvals from chats on your computer, so you can OK
-  things when you're away. Signal and iMessage have no buttons, so choices arrive as *"Reply 1 Allow · 2 Deny"*;
-  answer with the number or the word.
+- Just message it, or send a **photo** (vision models see it), a **file** (PDF, Word, Excel, PowerPoint, text and code
+  are read; big ones go to Documents) or a **voice note** (transcribed; see
+  [Voice](Voice-and-Images.md#voice-memos-and-recordings)).
+- Every reply has **🔄 Again · ✂️ Shorter · ➕ More** buttons (Telegram, Discord, Slack). Longer ones also have
+  **👎 Wrong** and **⚡ Save as skill** ([Memory and teaching](Memory-and-Teaching.md)). When Hearth learns something from a
+  chat, it says so with an **Undo** button.
+- Say *"undo that"* to reverse a change a bot just made.
+- Tool approvals arrive as **Allow / Deny** buttons (often with **Allow for this request** and **Always allow**),
+  including approvals from chats on your computer, so you can OK things when you're away. Signal and iMessage have no
+  buttons, so choices arrive as *"Reply 1 Allow · 2 Deny"*; answer with the number or the word.
 - Routine results are pushed to linked chats (when the routine has **Send to chat apps** ticked).
-- What else a chat gets is up to you, per chat, under **Settings → Chat apps**: approval requests and routine
-  results are on for a new chat; progress of tasks started elsewhere, heartbeat check-ins and model-server alerts are
-  off until you turn them on. Tasks you start from the chat always report back to it. **Quiet hours** hold everything
-  but approval requests and task questions (and failures). Task updates that arrive then are sent together as one
-  "While it was quiet" message when quiet hours end.
+- What else a chat gets is up to you, per chat, under **Settings → Chat apps**: approval requests and routine results
+  are on for a new chat; progress of tasks started elsewhere, heartbeat check-ins and model-server alerts are off
+  until you turn them on. Tasks you start from the chat always report back to it. During **quiet hours** only approval
+  requests, task questions and task failures come through. Other task updates (the newest 20) are sent together as one
+  "While it was quiet" message when quiet hours end. Routine results, check-ins and alerts from quiet hours aren't
+  sent to the chat later.
+- **Documents bots make** are sent as files (on for a new chat). **Voice notes** can be answered with a voice note as well
+  as text (off until you turn it on; needs text-to-speech in **Settings → Voice**, or a Mac's own voice).
+- Answers that use Outlook on this PC or a picture of your screen stay in Hearth while **Only local models** is on for
+  them; the chat gets a note to open Hearth instead
+  ([details](Admin-Security-and-Permissions.md#outlook-content-stays-on-local-models)).
 
 ### Commands
 
 | Command | Does |
 |---|---|
 | `/bots` | List your bots |
-| `/bot Name` | Switch who answers |
+| `/bot Name` | Switch who answers (`/bot hearth` for plain Hearth) |
 | `/groups`, `/group Name` | Talk to a group of bots (each reply is labeled) |
 | `@Name …` | Ask one bot, once |
 | `/new` | Start a new conversation |
 | `/stop` | Stop the current reply |
 | `/notify` | Show what this chat gets |
 | `/notify on` / `/notify off` / `/notify approvals` | Everything, nothing, or only approval requests |
-| `/quiet 22:00-07:00` / `/quiet off` | Quiet hours: only approvals and task questions come through; task updates arrive together when it ends |
+| `/quiet 22:00-07:00` / `/quiet off` | Quiet hours: only approvals, task questions and task failures come through; task updates arrive together when it ends |
 | `/task <goal>` | Start a [task](Inbox-and-Tasks.md#tasks) |
+| `/tasks` | List active tasks and their progress |
 | `/answer …` | Answer a task's question |
+| `/files on` / `/files off` | Send documents bots make as files, or not |
+| `/voice on` / `/voice off` | Answer your voice notes with a voice note, or text only |

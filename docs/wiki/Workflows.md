@@ -5,7 +5,7 @@ stages: sum up new mail, check whether it's urgent, ask you, then post it. For a
 [routine](Routines-and-Triggers.md) is simpler.
 
 **Workflows** has its own place in the left bar. A workflow doesn't belong to a bot: you pick a bot for each step that
-needs one, so one workflow can use several bots, or none.
+needs one, so one workflow can use several bots, or none. You can have up to 100 workflows, with up to 25 steps each.
 
 ## Making a workflow
 
@@ -90,8 +90,8 @@ your phone if problem alerts are on.
 ## Safety
 
 - Bot steps run unattended. Under **More options**, choose whether a bot that wants to do something needing your OK
-  asks you and waits (1 to 24 hours), or skips it. Text passed in from a trigger or an earlier step is treated as information, not instructions,
-  so anything it leads a bot to change needs your OK.
+  asks you and waits (1 to 24 hours), or skips it. Text passed in from a trigger or an earlier step is treated as
+  information, not instructions, so anything it leads a bot to change needs your OK.
 - Coding agents can't ask you while they work: anything their own settings don't allow is refused.
 - **Outlook on this PC**: while Outlook content stays on local models, a workflow started by Outlook mail or events can
   be turned on only if its bot and model steps use local models and it has no coding agent step. A run that reads

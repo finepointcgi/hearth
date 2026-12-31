@@ -10,7 +10,8 @@ Connect Hearth to other software: other apps can call Hearth (the API, incoming 
 Use Hearth and your bots from anything that speaks the OpenAI API: Open WebUI, scripts, n8n, code editors.
 
 1. Turn on **API for other apps**.
-2. Copy the **Address** and click **New key** (keys look like `hearth-…`). Store the key safely.
+2. **Copy** the **Address** and the key made for you (it looks like `hearth-…`). Store the key safely. **New key**
+   replaces it, and the old one stops working.
 
 Endpoints (web host):
 
@@ -20,7 +21,8 @@ Endpoints (web host):
 | `POST /v1/chat/completions` | Chat, streaming (`"stream": true`) or not |
 
 Every call needs `Authorization: Bearer <key>`; a missing or wrong key gets **401**. The API is off until you turn it
-on.
+on. With [separate accounts](Admin-Security-and-Permissions.md#separate-accounts-households), it reaches only the owner's
+bots.
 
 ```bash
 curl http://localhost:5290/v1/chat/completions \
@@ -35,7 +37,9 @@ see the [Usage](Admin-Monitoring.md) page for real numbers.
 
 ### From a code editor (Zed and other ACP editors)
 
-The installer puts an editor bridge at `~/.hearth/acp/hearth-acp.dll`. In Zed's `settings.json`:
+The macOS and Linux service scripts put an editor bridge at `~/.hearth/acp/hearth-acp.dll`. On Windows or with Docker,
+build it from the source: `dotnet publish src/Hearth.Acp -c Release -o "$HOME/.hearth/acp"`. In Zed's `settings.json`,
+with the full path to that file:
 
 ```json
 "agent_servers": {
@@ -57,8 +61,17 @@ from a terminal**.
 ## Incoming webhooks (routine triggers)
 
 Each webhook routine has its own URL: `POST /hooks/{routineId}?token=SECRET` (or the header `X-Hearth-Token`). The
-body is passed to the bot. Wrong secret → **403**. See
-[Routines and triggers](Routines-and-Triggers.md#webhooks-in-detail).
+body is passed to the bot. See [Routines and triggers](Routines-and-Triggers.md#webhooks-in-detail).
+
+| Answer | Meaning |
+|---|---|
+| **202** | Accepted |
+| **403** | Wrong or missing secret |
+| **404** | No webhook routine with that ID |
+| **409** | The routine is turned off |
+| **413** | The body is over 1 MB |
+
+With separate accounts, only the owner's routines can be called this way.
 
 ## Outgoing webhooks
 
@@ -74,7 +87,7 @@ Hearth calls your URL when something happens. Works with Home Assistant, n8n, Za
    | `task` | Task milestones (plan, question, done, failed) |
    | `routine` | A routine finished |
    | `follow_up` | A bot followed up |
-   | `problem` | Something went wrong |
+   | `problem` | Something went wrong (at most one every 10 minutes) |
 
 3. Optionally set a **signing secret**.
 4. **Send test**. The card shows the last result.
@@ -90,6 +103,11 @@ X-Hearth-Signature: sha256=<hex HMAC-SHA256 of the body, with your secret>   (on
 { "event": "task", "title": "Task: …", "text": "🏁 Done: …", "conversationId": "…",
   "link": "https://…/c/…", "at": "2026-11-05T09:30:00-05:00", "taskId": "…", "state": "Done" }
 ```
+
+- `link` is `null` unless **Open Hearth at** is set in **Settings → Notifications**.
+- For chats [kept on local models](Admin-Security-and-Permissions.md#outlook-content-stays-on-local-models), `title` and
+  `text` only say that something happened.
+- Hearth waits 10 seconds for an answer and doesn't try again.
 
 Checking the signature (Python):
 

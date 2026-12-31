@@ -46,6 +46,8 @@ A few notes:
 ## Giving an agent a job
 
 1. In **Give an agent a job**, pick the **Agent** and a **Folder** (e.g. `~/projects/my-app`).
+   With [other computers](#agents-on-other-computers) added, **On** picks which one runs it. If Hermes has more than one
+   profile, **Profile** picks which one it uses.
 2. Describe the job, e.g. *Find why the login test fails and fix it, then run the tests.*
 3. Click **Start**.
 
@@ -67,10 +69,10 @@ On each agent's card:
   Anything beyond this becomes a normal Hearth approval: in the app, on the Inbox, or in Telegram. In a routine, an
   agent's own permission requests are refused, even when the routine waits for your OK on its other steps.
 - **Stop after N min** — a time limit per job.
-- **Status** and **Update** — check and update the agent.
+- **Status** and **Update** — check and update the agent, for agents whose own command offers it.
 - **What it remembers and its skills** — view and edit the agent's memory files (a backup is kept), copy what Hearth
-  knows about you into them, and share Hearth's skills with it (they're linked into its skills folder and kept
-  current).
+  knows about you into them, and share Hearth's skills with it (they're linked into its skills folder, or
+  copied there on another computer, and kept current). Gemini CLI has no skill sharing.
 
 ## Bots handing work to agents
 

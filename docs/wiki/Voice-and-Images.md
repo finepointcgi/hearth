@@ -6,9 +6,16 @@
 
 ### Dictation (🎙)
 
-Click the microphone in the message box and speak. In the phone/desktop apps this uses on-device recognition; in a
-browser it uses the browser's speech recognition. For private, high-quality transcription everywhere, set a
-speech-to-text server (below).
+Click the microphone in the message box and speak. The native apps use the device's own speech recognition. In a browser
+or the desktop window, Hearth uses the browser's. For private, high-quality transcription there, set a speech-to-text
+server (below).
+
+In a browser:
+
+- The microphone works only on an **https** address or on `localhost`. On a phone, use the [Tailscale
+  link](Phone-and-Notifications.md#recommended-tailscale-works-anywhere-private-https).
+- Chrome sends the audio to Google to transcribe unless you set a speech-to-text server.
+- Firefox has no speech recognition of its own, so it needs a speech-to-text server.
 
 ### Read aloud (🔊)
 
@@ -18,8 +25,9 @@ automatically** speaks every reply.
 ### Live conversation (🎧)
 
 The headphones button next to the mic starts a hands-free conversation: it listens, notices when you stop talking,
-answers out loud, and listens again. Tap the circle to interrupt; **End** to hang up. With a speech-to-text server it
-records and transcribes; otherwise it uses the browser's recognition.
+answers out loud, and listens again. Tap the circle to interrupt; **End** to hang up. It also hangs up after about two
+minutes of silence. In a group, each bot speaks in its own voice. With a speech-to-text server it records and
+transcribes; otherwise it uses the browser's recognition.
 
 ### Voice settings
 
@@ -56,8 +64,8 @@ so the lists show them as words: `bf_emma` is "Emma (British English, female)". 
 
 Voices marked **online** (such as Microsoft's "Online (Natural)" voices in Edge) send the text to their provider to be
 spoken; the others speak on the device. Windows adds voices under **Settings → Time & language → Speech**. A device
-voice is remembered by name: on a device without it, Hearth uses that device's default voice for your language. The
-phone app always uses the phone's own voice for your language.
+voice is remembered by name: on a device without it, Hearth uses that device's default voice for your language. Without
+a text-to-speech server, the phone app always uses the phone's own voice for your language.
 
 Fully local voices with Docker:
 
@@ -70,7 +78,7 @@ then set `http://speaches:8000` (speech-to-text) and `http://kokoro:8880` (text-
 
 ### Voice memos and recordings
 
-Drop an audio file into a chat, or send a voice note in Telegram, and Hearth transcribes it; the bot then summarizes
+Add an audio file to a chat with ＋, or send a voice note in Telegram, and Hearth transcribes it; the bot then summarizes
 it and lists action items. It uses the speech-to-text server above if set, otherwise whisper.cpp on this computer
 (private and offline). **Set up local transcription** gets it ready:
 

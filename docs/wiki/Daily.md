@@ -12,17 +12,17 @@ in its chat, and in Telegram (or other chat apps) and phone notifications if you
 
 1. Tick **Send me a morning brief**.
 2. Pick the time (**At**), **Days** (*Weekdays* or *Every day*), and which bot writes it (**Written by**, the
-   coordinator by default).
+   coordinator by default). The default is 7:00 AM on weekdays.
 3. Tick the parts you want:
    - 📅 Today's calendar
    - 📧 Email that needs you
    - ✅ Tasks due and follow-ups
-   - 💼 New job openings
-   - 📰 News on topics
-   - 🌤️ Weather
+   - 💼 New job openings (say what you're looking for)
+   - 📰 News on topics (list them)
+   - 🌤️ Weather (give your city)
    - 🧠 What Hearth learned since the last brief
 4. **Anything else** — free text, e.g. *a motivational line*, or *my visa application status*.
-5. Changes save by themselves. **▶ Send one now** to try it.
+5. Changes save by themselves. With the brief turned on, **▶ Send one now** tries it.
 
 If the chosen bot is missing an ability a part needs (e.g. Gmail or Microsoft 365 for email), a warning tells you
 which, and where to turn it on.
@@ -34,7 +34,7 @@ going on) and today's calendar, and asks how things went. In Telegram it arrives
 
 - **Morning hello at** and/or **Evening check-in at**, with times.
 - **From** — which bot sends it.
-- The test button runs whichever fits the time of day now (morning before 3 pm).
+- **▶ Try one now** sends whichever fits the time of day (morning before 3 PM), of the ones you turned on.
 
 ## Self-check
 
@@ -43,8 +43,9 @@ plain answer, and its own features (people notes, plans, undo, skills, contacts 
 last time, or replies get much slower, it reports a problem in the activity feed and sends a phone notification if
 those are set up. Anything a check creates is removed afterward.
 
-- **Run the self-check every night**.
+- **Run the self-check every night** (off by default), and the time (**At**, 3:30 AM unless you change it).
 - **Thorough** — also checks web research with the answer check and a team hand-off (takes several minutes).
+- **▶ Run now** runs one right away.
 
-The results table shows each run's time, model, passed count, average speed and any failures. Useful after updating
-a model or changing servers.
+The results table shows the last seven runs, with each one's time, model, passed count, average speed and any failures.
+Useful after updating a model or changing servers.

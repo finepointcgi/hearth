@@ -46,7 +46,8 @@ The first time you open Hearth, the **Welcome** page walks you through three ste
 
 ![Welcome step 1: connect a model](images/welcome.png)
 
-Hearth scans this computer for Ollama, LM Studio and oMLX and lists what it finds. Click one to use it.
+Hearth scans this computer for Ollama, LM Studio and oMLX and lists what it finds. Click **Use this** next to one, or
+**Skip for now** to set up a model later.
 
 If nothing is found, or your model runs on another computer:
 

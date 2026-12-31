@@ -29,12 +29,12 @@ the **sandbox**, or what it still needs (e.g. *Set a SearXNG URL*, *Add document
 | Unit converter | Length, mass, volume, temperature, speed, data… | — |
 | Web search | Search with numbered citations | SearXNG URL |
 | Read web page (`fetch_url`) | Read a page or PDF as text | — |
-| Search my documents | Semantic search over the library | Documents + embedding model |
+| Search my documents | Search the library by meaning and by keyword | Documents (an embedding model for search by meaning) |
 | Use / Save / Improve skill | Skills | — |
 | Remember / Forget / Recall | Long-term memory | Memory on |
-| Search past chats / Read past chat | Earlier conversations | — |
+| Search past chats / Read past chat | Earlier conversations | Memory on |
 | Generate image | Local Stable Diffusion | A1111/Forge or ComfyUI |
-| Python (`run_python`) | Runs Python (asks first) | **Allow the Python tool**; desktop or local access |
+| Python (`run_python`) | Runs Python (asks first, unless it runs in the sandbox) | **Allow the Python tool**; desktop or local access |
 | Browser, desktop, files, Google, Microsoft… | See their pages | The matching ability |
 
 `fetch_url` and HTTP MCP servers make requests from wherever Hearth runs (the server, for the web host).
@@ -77,8 +77,10 @@ tools** ability to use them, and each server gets its own row on the Permissions
 
 ### Add an integration (one click)
 
-Popular MCP servers, set up for you: GitHub, Notion, Home Assistant, Workbench, Meridian, Keel PLM, files, Brave Search, library docs, Git
-and time. Versions are pinned. Click one, fill in the token or folder it asks for, and **Add**. Secrets are encrypted.
+Popular MCP servers, set up for you: GitHub, Notion, Home Assistant, Workbench, Meridian, ByteBench, Keel PLM, files,
+Brave Search, library docs, Git and time. Click one, fill in the token or folder it asks for, and click **Add**.
+Secrets are encrypted. Notion, files, Brave Search and library docs need Node.js, at a pinned version of each server;
+Git and time need `uv` and aren't pinned. A card says what's missing.
 
 **Workbench** asks for your Workbench address and an API key. Create the key in Workbench under **Admin › Integrations ›
 API keys** with the **AI assistants (MCP)** scope plus read access to the areas its tools need (projects, time, sheets,
@@ -87,6 +89,9 @@ your network.
 
 **Meridian** asks for your Meridian team server's address and a personal access token (avatar menu › **API tokens**).
 Its tools read and change models as you (editor role needed to change), and the token sees the projects and packages you can see. Each change is one undo step in Meridian.
+
+**ByteBench** asks for your ByteBench address and a personal access token (**Profile › Access tokens**): `read_api` to look
+up projects, issues, pull requests, code and CI pipelines, `write_api` to also create and change issues.
 
 **Keel PLM** asks for the Keel address and the sign-in client your Keel administrator registered for AI assistants (often
 `keel-mcp`). There is no key to paste: when Hearth connects, Keel's sign-in page opens in your browser and Hearth acts as you,
@@ -108,7 +113,8 @@ keeps the stored value.
 2. Choose **Local command (stdio)** (a command and arguments, e.g. `npx -y @modelcontextprotocol/server-filesystem
    /Users/me/Documents`) or **HTTP** (a URL and headers).
 3. Optionally tick **Run this server's tools without asking**.
-4. **Save & connect**. Its tools are listed when it connects; errors show on the Inbox.
+4. **Connect**. Its tools, or the error, show on the server's row. Changes save by themselves; **On** turns a server off
+   without removing it.
 
 ### Import JSON
 
@@ -124,18 +130,20 @@ keeps the stored value.
 ### Where MCP servers run
 
 - Local (stdio) servers run on desktop hosts, and on the web host only with `AllowLocalProcesses`.
-- iOS and Android can only use HTTP MCP servers (the page says *This platform can only use HTTP MCP servers*).
+- iOS and Android can only use HTTP MCP servers (the page says *This platform can only use HTTP MCP servers*). So can
+  accounts the owner hasn't allowed to use this computer.
 
+### Engineering team
 
-### Engineering team (Workbench, Meridian and Keel)
-
-With any of the **Workbench**, **Meridian** or **Keel PLM** integrations added, **Bots › Add engineering team** adds one bot per app,
-plus Mai, the chief of staff, to route questions that span them:
+With any of the **Workbench**, **Meridian**, **ByteBench** or **Keel PLM** integrations added, **Bots › Add
+engineering team** adds one bot per app, plus Mai, the chief of staff, if she isn't on the team yet, to route
+questions that span them:
 
 | Bot | App | Tools |
 | --- | --- | --- |
 | Priya (program manager) | Workbench | `workbench_*`, memory, calculator |
 | Ari (systems architect) | Meridian | `meridian_*`, memory |
+| Delivery Lead | ByteBench | `bytebench_*`, memory |
 | Cole (configuration engineer) | Keel PLM | `keel_*` only (no memory: Keel data is export-controlled) |
 
 Each bot is limited to its own app's tools (`Selected` tools with a `server_*` prefix, so tools the server adds later are included).
@@ -147,6 +155,8 @@ Ask Mai a question like "what does ECN-000042 affect, and what will it cost?" an
   `workbench.project` (a Workbench project code). Find them with `search_elements`, e.g. `kind:Block where tag:keel.part = P-000123`.
 - A Workbench project's custom field **Keel program** (set it up in Workbench › Admin › Custom fields) holds the Keel program code;
   `list_custom_field_matches` finds the project for a program.
+- A ByteBench project or issue's Workbench charge code (`wbs`) is the Workbench WBS its time is logged to.
 
 Tools that change something ask you first (Hearth shows the call and waits for **Allow**), unless you turn on **Run this
-server's tools without asking** for that server. Keel results start with a `MARKINGS:` line. The Configuration Engineer keeps the most restrictive banner at the top of its answers.
+server's tools without asking** for that server. Keel results start with a `MARKINGS:` line. Cole keeps the most
+restrictive banner at the top of the answer.

@@ -8,7 +8,8 @@ Hearth looks the same in a browser, the desktop window and the phone apps.
 
 1. **The rail** (far left): the places in Hearth. The red badge on **Inbox** means something is waiting for you.
 2. **The side panel**: what's in the place you're in, for example your list of chats, your bots, or the list of
-   settings. In **Chats** it lists your bots by name above your chats; click one to chat with it.
+   settings. In **Chats** it lists your first five bots by name above your chats; click one to chat with it. **All
+   bots** opens the rest.
 3. **The main area**: the page itself, with the [top bar](#the-top-bar) above it.
 
 To give the page more room, click the panel button at the top of the rail, under the flame, to hide the side panel.
@@ -35,8 +36,8 @@ said), bots, workflows, skills, saved prompts, documents, and file names in the 
 **New chat**, **New temporary chat**, **New bot**, **New workflow**, **Start a task** and **Keyboard shortcuts**.
 With nothing typed, it shows the actions and your recent chats.
 
-**↑ ↓** move, **Enter** opens, **Esc** closes. The **Search chats** box at the top of the chat list still searches only
-your chats.
+**↑ ↓** move, **Enter** opens, **Esc** closes. The **Search chats** box at the top of the chat list only filters that
+list, by title, topic and folder.
 
 ### Changes save themselves
 
@@ -49,7 +50,7 @@ prompts, skills, saved logins, memory edits and the memory profile.
 
 | Rail icon | Place | What's there |
 |---|---|---|
-| 💬 | **Chats** | New chat, search, your chats grouped by time, person or topic; your bots as avatars for a quick 1:1 chat |
+| 💬 | **Chats** | New chat, search, your chats grouped by time, person or topic; your first five bots for a quick 1:1 chat |
 | `>_` | **Code** | Coding sessions in a project folder ([Code sessions](Code-Sessions.md)) |
 | 🤖 | **Bots** | Your bots, groups, and **Other agents** like Claude Code or Codex ([Bots](Bots.md), [Other agents](Other-Agents.md)) |
 | 🔀 | **Workflows** | Steps that run in order, and the **Schedule** of what ran and what's planned ([Workflows](Workflows.md)) |
@@ -67,9 +68,9 @@ In **Settings**, the side panel lists every group under a few headings:
 |---|---|
 | **Models and tools** | Models, Web and images, Tools and MCP, Permissions, Computer |
 | **Connections** | Phone and remote access, Chat apps, Google, Microsoft 365 and Outlook, Email, API and webhooks |
-| **Everyday** | Notifications, Daily, Voice, Notes and meetings, Appearance, Desktop app (desktop app only) |
+| **Everyday** | Notifications, Daily, Voice, Notes and meetings, Appearance, Desktop app (Windows desktop app only) |
 | **Data and account** | Data, Backup and restore, Usage and cost, Accounts (web host only), About and updates |
-| **Help** | Keyboard shortcuts |
+| **Help** | Keyboard shortcuts; **Switch server** (in the phone app, when it's connected to a Hearth server) |
 
 **Search settings**, at the top of Settings, finds a setting by name.
 
@@ -114,17 +115,18 @@ In the top bar of a chat:
 ## The flame by the clock (Windows desktop app)
 
 Closing the window leaves Hearth running, so routines, replies and chat apps carry on. Click the flame by the clock, or
-start Hearth again, to bring the window back. Right-click it to [ask about your screen](Chatting.md#ask-about-your-screen)
-or to **quit**. If you don't see the flame, it's behind the **^** arrow; drag it out to keep it in view.
+start Hearth again, to bring the window back. Right-click it to [ask about your
+screen](Chatting.md#ask-about-your-screen), open the [dock](#the-dock-at-the-top-of-the-screen-windows-desktop-app)
+(when it's on) or **quit**. If you don't see the flame, it's behind the **^** arrow; drag it out to keep it in view.
 
 To have closing the window quit Hearth, turn off **Settings → Desktop app → Keep running when the window is closed**.
 On macOS and Linux, closing the window always quits.
 
-While the window is closed or behind other apps, the flame shows **alerts**: approvals waiting for you, problems,
-task updates and bots following up. Click one to open its chat. Alerts from chats with Outlook content or a picture of
-the screen say only *Open Hearth to see more*. Turn them off with **Show alerts by the clock**.
-[Quiet hours and the daily summary](Phone-and-Notifications.md#quiet-hours-and-daily-summary) apply to these alerts
-too.
+While the window is closed or behind other apps, the flame shows **alerts**: approvals waiting for you, problems, task
+updates, heartbeat alerts and bots following up. Click one to open its chat. Alerts from chats with Outlook content or a
+picture of the screen say only *Open Hearth to see more*. Turn them off with **Show alerts by the clock**. [Quiet hours
+and the daily summary](Phone-and-Notifications.md#quiet-hours-and-daily-summary) hold back these alerts too; the summary
+itself goes to your phone, not here.
 
 **Start Hearth when you sign in to Windows** starts it behind the flame, without opening the window, so routines run
 from the moment you sign in.
@@ -132,7 +134,8 @@ from the moment you sign in.
 ## The dock at the top of the screen (Windows desktop app)
 
 Turn it on in **Settings → Desktop app → Show the dock**. A small bar sits at the top middle of your main screen, above
-other apps, and says what's going on: *All quiet*, *Rhea is working*, *1 needs your OK*, next to the tokens used today. Click it to:
+other apps, and says what's going on: *All quiet*, *Rhea is working*, *1 needs your OK*, next to the tokens used today.
+Click it to:
 
 - **answer approvals**, seeing exactly what the bot wants to do. File changes and private chats say **Review**, which
   opens them in Hearth;
@@ -142,20 +145,20 @@ other apps, and says what's going on: *All quiet*, *Rhea is working*, *1 needs y
 - **catch up on notifications**. Click one to open it in Hearth.
 
 The dock folds up when you click another app or press **Esc**; the pin keeps it open. With nothing waiting, it tucks
-into a thin strip until you point at it (turn that off with **Tuck it away when nothing needs you**, or pick the strip's color under it, for example black). It hides while an
-app or a presentation fills the screen. Notifications from chats with Outlook content or a picture of the screen say only
-*Open Hearth to see more*.
+into a thin strip until you point at it (turn that off with **Tuck it away when nothing needs you**, or pick the strip's
+color under it, for example black). It hides while an app or a presentation fills the screen. Notifications from chats
+with Outlook content or a picture of the screen say only *Open Hearth to see more*.
 
 ## Keyboard
 
 | Keys | Does |
 |---|---|
-| Enter | Send (while a reply runs: queue it) |
+| Enter | Send (while a reply runs: queue it). On a touch screen, Enter starts a new line; tap ↑ to send |
 | Shift+Enter | New line |
 | Esc | Stop the reply (in the message box) |
 | `/` at the start | Pick a saved prompt or skill (`/summarize`, `/imagine`…); ↑ ↓, then Enter or Tab |
 | Tab | Next `{{blank}}` in a saved prompt; in an empty box, use the suggested next message |
-| `@` | Mention a bot (`@Writer`, `@everyone`) |
+| `@` | Mention a bot (`@Writer`, `@everyone`), or [attach a page or file](Chatting.md#attach-a-web-page-or-a-linked-file) |
 | `/` (not typing) | Go to the message box |
 | Ctrl+K | [Search everything](#search-everything) |
 | Ctrl+Shift+O | New chat |

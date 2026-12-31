@@ -16,8 +16,10 @@ you like to be talked to. Everything is stored on the computer running Hearth.
 2. **Save how it did something.** When a bot handles something well, tap ⚡ **Save as skill** under the reply. See
    [Skills](Skills.md).
 3. **Show it.** Record a task in a browser with **Teach by showing**.
-4. **Correct it.** 👎 **That's wrong** under a reply, then say what was wrong. Hearth fixes the cause: the memory, the
-   skill, or the instructions.
+4. **Make it a habit.** Ask for something on a schedule, or when something happens, and it becomes a routine.
+
+**When it gets something wrong**, click 👎 **That's wrong** under the reply and say what was wrong. Hearth fixes the
+cause: the memory, the skill, or the instructions.
 
 Whatever Hearth picks up shows under the reply as 🧠 **Learned**, with **Undo** next to it. **Drew on** under a reply
 shows which memories, skills and people it used.
@@ -28,7 +30,9 @@ At the bottom of Teach Hearth, **Bring over what ChatGPT or Claude knows** impor
 about you:
 
 - **Quick way**: ask ChatGPT or Claude the question shown on the page, paste its answer, and click **Look at it**.
-- **Thorough way**: import an export file.
+- **Thorough way**: upload your data export (`.zip` or `conversations.json`). In ChatGPT, it's under **Settings → Data
+  controls → Export data**; in Claude, **Settings → Privacy → Export data**. Your default model picks out the facts, so
+  if it's a cloud model, your recent messages are sent to it.
 
 You pick what's kept.
 
@@ -43,30 +47,35 @@ You pick what's kept.
 - **Recall by meaning** — finds memories and past chats even when the words differ (*"my car"* finds *"the Subaru
   loan"*).
 
-The status line shows where memory is stored and how much is indexed. **⬇ Export (.json)** saves everything.
+The status line shows where memory is stored and how much is indexed. **⬇ Export (.json)** saves your profile, the
+shared memories and each bot's own memories (not people, life threads or chats).
 
 You can add a memory by hand: *"I live in Denver and use metric units."*
 
 ### Your profile
 
-A short summary of you that every chat starts with (and bots that use shared memory). Write it yourself, or:
+A short summary of you that every chat starts with (and bots that use shared memory). Write it yourself and click **Save
+profile**, or:
 
 - **Update from new memories** — folds recent memories into it. Each night Hearth does this automatically and moves
   them to long-term storage.
 - **🧹 Tidy up** — suggests an updated profile, merges duplicate facts and drops outdated ones. Untick anything you want
-  to keep as it is, then **Apply**. **↶ Undo last update** if you don't like the result.
+  to keep as it is, then **Apply**, or **Discard** it all. **↶ Undo last update** if you don't like the result.
 
 ### Recent memories and long-term storage
 
 **Recent memories** are new things Hearth learned. Each has ✎ edit, 🗑 delete, and ↓ move to long-term storage.
-**Long-term storage** holds older facts; they come up when relevant rather than in every prompt.
-**Forget everything** wipes memory (you're asked to confirm).
+**Long-term storage** holds older facts; they come up when relevant rather than in every prompt. ↑ moves one back.
+
+**Forget everything** deletes all recent and long-term memories **right away, without asking**. Export first if you
+might want them back. Your profile, each bot's own memory, people and life threads stay.
 
 ### People & companies, life threads
 
 - **People & companies** — notes bots keep about people and companies you mention, with how they're related.
 - **What's going on in your life** — open threads (a move, a job search, a trip) so bots can ask how it's going.
 - **How your bots are with you** — the tone and habits they've learned work for you.
+- **Each bot's own memory** — how much each bot remembers. Click a bot to see, teach or edit it.
 
 ### Past chats
 
@@ -79,14 +88,15 @@ before. A bot only sees chats it was part of.
 
 **Teach Hearth → What Hearth learned** lists everything your chats taught Hearth recently: memories, notes about people,
 how to talk with you, what's going on in your life, and skills. Pick **the last 7 / 30 / 90 days**, tick **Show undone**
-to see things you removed, and **Undo** anything that's wrong. When two facts conflict, choose **New is right** or
-**Old is right**.
+to see things you removed, and **Undo** anything that's wrong. When two facts conflict, choose **New is right**, **Old
+is right** or **Both**.
 
 **Weekly recap and offers**:
 
-- **Send a weekly recap of what Hearth learned** — on a day and time you pick. It goes to the activity feed, push
-  notifications (if on) and chat apps, with Undo buttons. **Send a recap now** to try it.
-- **Offer to make requests I keep repeating into a skill or a routine**.
+- **Send a weekly recap of what Hearth learned** — on a day and time you pick (Sunday at 6:00 PM to start). It goes to
+  the activity feed, push notifications (if on) and chat apps, with Undo buttons. **Send a recap now** to try it.
+- **Offer to make requests I keep repeating into a skill or a routine**. **Allow them again** brings back offers you
+  turned down.
 
 ## How memory is stored (for admins)
 

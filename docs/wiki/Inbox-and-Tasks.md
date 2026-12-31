@@ -1,7 +1,7 @@
 # Inbox: overview, heartbeat, tasks and dashboards
 
-The **Inbox** (📥 in the rail) is where you see what's going on and what's waiting for you. A red badge on the rail
-icon means something needs you. Its address is `/inbox` (the old `/dashboard` still works).
+The **Inbox** (📥 in the rail) is where you see what's going on and what's waiting for you. The badge on the rail
+icon counts the approvals waiting for your OK. Its address is `/inbox` (the old `/dashboard` still works).
 
 ## Overview
 
@@ -10,12 +10,11 @@ icon means something needs you. Its address is `/inbox` (the old `/dashboard` st
 - **Get started** — a checklist for new installs: **Connect a model**, **Make a bot**, **Automate something** and **Get
   alerts on your phone**. Each step is ticked when it's done; **×** hides the list.
 - **Needs you** — approvals waiting for your OK (approve or deny right here), and problems: a model server that can't
-  be reached, failed routines and triggers, MCP servers that won't connect. In the screenshot, Hearth points out that
-  a configured Ollama server isn't running.
+  be reached, failed routines and triggers, MCP servers that won't connect. Unread chats (results of routines
+  and bot-to-bot messages) are listed here too.
 - **Today** — a live activity feed: replies, routine runs, connection changes.
 - **Heartbeat** — proactive check-ins (below).
 - **Your bots** — how many replies each bot gave today and its next scheduled routine.
-- Unread bot chats (results of routines and bot-to-bot messages).
 
 ### Approvals
 
@@ -36,16 +35,16 @@ page or email still ask, unless you said yes after that reading. Each run it ski
 
 ## Heartbeat
 
-The **Heartbeat** card turns on proactive check-ins. Every 15 minutes to 4 hours, Hearth (or a bot you pick) goes
-through a checklist you write, for example:
+The **Heartbeat** card turns on proactive check-ins; its **Settings** button opens the options. Every
+15 minutes to 4 hours, Hearth (or a bot you pick) goes through a checklist you write, for example:
 
 > Anything due today, important email, finished tasks, things I asked you to watch.
 
 It uses its tools to look, and messages you (here and on your linked chat apps) **only when something needs your
 attention**. Quiet check-ins leave no trace. **Message me about → Only urgent things** narrows it to what needs you
 within a few hours (due today, something broke, someone waiting on you); findings that can wait are kept in the
-Heartbeat chat without a notification, so you can read them later and they aren't repeated. Set **Quiet from … until …** for the night. **Check in now** runs one
-straight away.
+Heartbeat chat without a notification, so you can read them later and they aren't repeated. Set **Quiet from …
+until …** for the night. **Check in now** runs one straight away.
 
 Each check-in is a model call; on a paid cloud model, pick a longer interval.
 
@@ -57,7 +56,8 @@ Tasks are for long jobs that need many steps, such as *"research the five best e
 comparison"*.
 
 1. **Inbox → Tasks**, write the goal, pick who works on it (a bot or 💬 Hearth), **Start task**.
-   Or from a chat app: `/task <goal>`.
+   Or from a chat app: `/task <goal>`. A bot can also start one from a chat when a request is too big for one reply
+   (`start_task`); it reports back in that chat.
 2. The bot writes a plan (`task_plan`), then works through it in the background in cycles (`task_step`), and finishes
    with a report (`task_done`).
 3. When it needs a decision it asks you (`task_ask`). Answer on the task page, or with `/answer` in a chat app.
@@ -71,8 +71,8 @@ When something goes wrong:
 
 - **Temporary problems** (the model server is down or busy, a timeout) don't stop the task: it tries again after 1,
   5 and 15 minutes, quietly. If the problem is still there, it asks you, with the error and what to check.
-- **The same error three times in a row**, or a deleted work chat, stops it. The message says which step it was on,
-  the last error, and what to do next; **Resume** carries on from there.
+- **The same error three times in a row** stops it. The message says which step it was on, the last error, and what to
+  do next; **Resume** carries on from there. A deleted work chat also stops it; start the task again from its goal.
 - **A step that drags on**: after 4 work cycles on one step without finishing it, the task asks whether to keep at it,
   skip it or try another way. On the task page, **When one step takes too long → Skip it and move on** skips instead.
 - **Only talking** (no tools, no finished step) twice in a row: it asks you how to get past the current step.
@@ -88,13 +88,15 @@ On the task page:
 - **Timeline**: one line per work cycle: what it did (made a plan, worked, finished a step, set aside, asked you,
   stopped to ask, problem and retry, error, stopped), which step it was on, how long it took and how many tools it
   used. Handy for a run that has gone on for days.
+- **Open work chat** shows the chat where the bot does the work.
 
-You can **pause**, **resume** or **cancel** a task at any time. Each task has a budget of work cycles: it asks
-"keep going?" when it runs out, each wake-up adds 10 more, and no task goes past 200 without asking. Tasks survive
-restarts.
+You can **pause**, **resume** or **cancel** a task at any time. Each task has a budget of 30 work cycles: it
+asks "keep going?" when it runs out, each wake-up adds 10 more, and no task goes past 200 without asking. Tasks
+survive restarts.
 
 **Follow-ups** (on the same page) are times a bot scheduled to come back to a chat on its own, for example *"check
-whether the package shipped tomorrow"*. They post only when there's something new. **Open chat** or **Run now**.
+whether the package shipped tomorrow"*. They post only when there's something new. **Open chat**, **Run now**, or
+cancel one with 🗑.
 
 ## Dashboards
 

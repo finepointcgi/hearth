@@ -38,10 +38,12 @@ wrong. Bots can also do this themselves with `save_skill` and `improve_skill`.
 
 - Each skill shows who wrote it and how often it's been used.
 - Every change keeps the previous version: **↶** undoes it.
-- **Let me review them first** — new and changed skills wait under **Waiting for your OK**, where you can **Approve**,
-  **Edit**, or **Keep the old version**.
-- **Review a reply when it used at least N tools** sets how much work counts as "several steps".
-- **Skills that need a look** flags skills that keep getting 👎 or go unused: **It's fine**, **Keep** or **Delete**.
+- **Let me review them first** — new and changed skills wait under **Waiting for your OK**, where you can
+  **Approve** or **Edit** them, **Discard** a new one, or **Keep the old version** of a changed one.
+- **Review a reply when it used at least N tools** sets how much work counts as "several tool calls"
+  (4 unless you change it).
+- **Skills that need a look** flags skills that keep getting 👎 (**Fix it from this** rewrites the skill from your
+  notes; or **Edit** it, or say **It's fine**) and skills unused for 60 days (**Keep** or **Delete**).
 
 The [Permissions](Admin-Security-and-Permissions.md) page has a **Skills** row to control whether bots may write and
 improve skills.
@@ -72,7 +74,8 @@ bundled files), the same one Claude, Hermes and OpenClaw use.
 - **⬇ Export all (.zip)** downloads every skill.
 
 Imported skills wait for your review. The import scan flags risky content: download-and-run commands, hidden base64,
-sending keys somewhere, "ignore previous instructions", invisible characters, and bundled scripts.
+recursive deletes, system changes, sending keys somewhere, data-drop and tunnel services, moving money or crypto,
+"ignore previous instructions", jailbreaks, invisible characters, and bundled scripts.
 
 Approved skills are also kept as files in the `skills` folder inside Hearth's data folder, where other agents can
 read them.
