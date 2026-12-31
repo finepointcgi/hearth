@@ -12,13 +12,8 @@
   { "status": "ok", "modelServer": "Ollama", "modelServerUp": true, "lastCheck": "…" }
   ```
 
-  Example Docker health check:
-
-  ```yaml
-  healthcheck:
-    test: ["CMD", "curl", "-fs", "http://localhost:8080/health"]
-    interval: 1m
-  ```
+  `status` says Hearth itself is running; watch `modelServerUp` for the model server. The Docker image already checks
+  this address every 30 seconds (`docker ps` shows the result).
 
 - **Outgoing webhooks** with the `problem` event send failures to your own systems. See
   [API and webhooks](Admin-API-and-Webhooks.md#outgoing-webhooks).
@@ -56,14 +51,16 @@ Usage records are kept in `usage.db` in the data folder.
 | `dotnet run` | The terminal |
 | macOS service | `~/Library/Logs/Hearth/hearth.log` |
 | Linux service | `journalctl --user -u hearth -f` |
+| Windows service | Event Viewer → **Windows Logs → Application**, source **Hearth** |
 | Windows task | Run `dotnet` with the same arguments in a terminal to see output |
 | Docker | `docker logs -f hearth` |
 
-The audit log of every tool call is on **Settings → Permissions → What bots did**.
+The audit log of tool calls is on **Settings → Permissions → What bots did**. See
+[how long it's kept](Admin-Security-and-Permissions.md#what-bots-did-audit-log).
 
 ## Keeping costs down
 
 - Use **Automatic model choice** (Settings → Models) to send everyday messages to a local model.
 - Lengthen the **Heartbeat** interval on cloud models.
-- Turn on **Offer each reply only the tools it's likely to need** (Tools and MCP).
+- Leave **Offer each reply only the tools it's likely to need** on (Tools and MCP).
 - Put routine-heavy bots on a local model in their editor.

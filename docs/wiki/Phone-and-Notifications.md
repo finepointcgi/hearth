@@ -33,6 +33,32 @@ The **Phone access** card shows QR codes for your links:
 Hearth stays closed to your Wi-Fi and the internet; only your own devices on your tailnet can reach it. Setting a
 password too is still a good idea.
 
+### Public link with Cloudflare (no account)
+
+A free Cloudflare quick tunnel gives Hearth an `https://…trycloudflare.com` link that opens from any browser, with
+nothing to install on the phone.
+
+1. Set a password or turn on [accounts](Admin-Security-and-Permissions.md). The link won't start without one, because
+   anyone who has it reaches your sign-in page.
+2. Install `cloudflared` on the computer running Hearth (on a Mac, `brew install cloudflared`). The Docker image doesn't
+   include it.
+3. On the **Phone access** card, open **Public link with Cloudflare** and click **Start the public link**. **Stop**
+   closes it.
+
+The link changes each time the tunnel starts. If you leave it on, it starts again with Hearth. **Send me the new link
+when it changes** (on by default) sends it to your phone if [phone notifications](#phone-notifications-ntfy) are on.
+After 10 wrong passwords from one address, sign-in from there is refused for 15 minutes.
+
+### NetBird or your own WireGuard VPN
+
+Both need Hearth to listen on your network with a password (see [Plain home-network
+access](#plain-home-network-access)). The **Phone access** card has the steps.
+
+- **NetBird** (open source): install it on the computer and your phone, signed in to the same account, then open the
+  NetBird link on the card.
+- **WireGuard**: turn on the WireGuard VPN server in your router, or run one at home (for example with PiVPN). With the
+  VPN on, open the **Home network** link on the card.
+
 ### Plain home-network access
 
 Install the service with a password, which also makes it listen on your network:
@@ -46,16 +72,20 @@ this card shows a red warning: anyone on your Wi-Fi could use your bots.
 
 ## Phone notifications (ntfy)
 
-Approvals, heartbeat alerts, finished tasks and routines, and problems, pushed to your phone with the free
-[ntfy](https://ntfy.sh) app. Works even if Telegram is down.
+Approvals, heartbeat alerts, task milestones, bots following up, problems and the weekly recap, pushed to your phone
+with the free [ntfy](https://ntfy.sh) app. Works even if Telegram is down.
 
 1. Install ntfy on your phone (iPhone or Android).
 2. In **Settings → Notifications**, in the **Phone notifications** card, scan the QR code to subscribe to your private
    topic (or add the topic in the app by hand).
 3. Turn on the switch and **Send test**.
+4. In **Open Hearth at**, enter the address your phone uses for Hearth, so tapping a notification opens it.
 
-Messages are short by default, with no chat content, unless you turn on **Include details**. **New topic** makes a
-new private topic if the old one leaked.
+Each kind has its own switch. **Routine results** is off by default; the other kinds are on. Problems are sent at most
+once every 10 minutes.
+
+Messages are short by default, with no chat content, unless you turn on **Include details**. Chats with Outlook content
+or a picture of the screen never send details. **New topic** makes a new private topic if the old one leaked.
 
 ntfy.sh is a free public server. For full privacy run your own:
 
@@ -75,7 +105,8 @@ server needs one, is stored encrypted.
   me when something needs my OK** (on by default) lets approvals through.
 - **Daily summary** (off by default): one roundup a day instead of each alert, sent at 6:00 PM unless you change **Send
   it at**. For example: *Today in Hearth: 3 routine results and 1 problem.* It gives counts only, never titles or
-  details. Approvals still come right away.
+  details. Approvals still come right away. During quiet hours it waits until they end. The summary goes to your phone;
+  the desktop app's alerts by the clock don't show it.
 
 On Windows, the [dock at the top of the screen](Tour-of-the-Interface.md#the-dock-at-the-top-of-the-screen-windows-desktop-app)
 lists recent notifications, too. Quiet hours don't change it: it makes no sound and shows no pop-ups.
@@ -104,6 +135,9 @@ language and a voice provider (Twilio's default, Google, Amazon, ElevenLabs).
 
 ## Native apps
 
-There are native apps for iOS, Android, Windows and macOS built with .NET MAUI. They can run on their own (talking to
-a model server on your network) or connect to your Hearth server. See
+There are native apps for iOS, Android, Windows and macOS built with .NET MAUI. They can run on their own (talking to a
+model server on your network) or connect to your Hearth server.
+
+The phone app asks for your server's address the first time; scanning the **In the Hearth app** code connects it. **Use
+Hearth on this phone instead** runs it on its own. To change servers later, open **Settings → Switch server**. See
 [Installation and hosting](Admin-Installation-and-Hosting.md#native-apps-maui).

@@ -12,12 +12,12 @@ computer's screen, saved logins and remote computers.
 
 One persistent Chromium profile shared by every bot (one tab each), or a separate profile per bot.
 
-**Status** shows *Running* (● live) or *Stopped — starts automatically when a bot needs it*. Pick **Shared browser
-(all bots)** or a bot's own browser, then **🔑 Show browser to sign in**: a window opens on the computer running
+The top card shows *Running* (with **Stop**) or *Stopped — starts automatically when a bot needs it*. Pick **Shared
+browser (all bots)** or a bot's own browser, then **Show browser to sign in**: a window opens on the computer running
 Hearth; log in to the sites your bots should use and close it. Sign-ins stick.
 
-The first time, a browser is needed: **⇩ Install browser (Chromium, ~150 MB)**, or choose your installed Chrome or Edge
-under **Browser**.
+If the browser can't start because it isn't installed, click **⇩ Install browser (Chromium, ~150 MB)**, or choose your
+installed Chrome or Edge under **Browser**.
 
 ### Settings
 
@@ -28,7 +28,7 @@ under **Browser**.
 | **Browser** | *Playwright Chromium* (separate from your own browser), *Google Chrome* or *Microsoft Edge* (installed). |
 | **Let bots click and type without asking each time** | Otherwise `browser_click` and `browser_type` ask first. |
 | **Allow shell commands in the workspace** | Enables `run_command` (asks every time unless tools are auto-approved). |
-| **Close the browser after N idle minutes** | Default 15; 0 = never. |
+| **Close the browser after N idle minutes** | Default 15; 0 = never. Only closes a browser running in the background, not one in a window. |
 
 ### Browser tools
 
@@ -36,12 +36,12 @@ under **Browser**.
 `browser_click` and `browser_type` ask first unless allowed. Pages are described to the model as text plus numbered
 elements, so it works with non-vision models.
 
-A **live view** at the bottom of the page shows what the bot's browser is showing, refreshed every 1.5 s.
+While the browser runs, a live view below the top card shows its page, refreshed every 1.5 s.
 
 ### Per-bot browsers
 
 By default each bot gets its own browser profile with its own cookies and sign-ins (bot editor → Abilities → Browser →
-**Its own browser**, with **🔑 Open its browser to sign in** and **Reset its browser**). Switch a bot to **Shared
+**Its own browser**, with **Open its browser to sign in** and **Reset its browser**). Switch a bot to **Shared
 browser** to use the common one.
 
 ## Computer use (desktop control)
@@ -54,7 +54,7 @@ a fresh screenshot, so it needs a **vision model** (`qwen2.5vl`, `gemma3`, `llam
 - **Don't ask before each click, keypress or typing** — off by default; each action asks.
 - **Fail-safe**: move the mouse to the top-left corner and the next action is refused. ■ in the chat cancels the whole
   run.
-- **📸 Test screenshot** checks it works.
+- **Test screenshot** checks it works.
 
 Per platform:
 
@@ -75,10 +75,10 @@ your screen or files, so its actions don't ask first (typing a saved login still
 
 - Needs Docker Desktop. The image (`hearth-desktop:2`) builds automatically the first time (a few minutes).
 - The bot editor shows a **live view** (noVNC on 127.0.0.1 behind a random password). You can click and type in it,
-  for example to sign in to a site for the bot.
+  for example to sign in to a site for the bot. From another device you see a snapshot, refreshed every few seconds.
 - Its home folder (and sign-ins) persist in a Docker volume.
-- It stops after the Computer page's idle time and starts again on demand. **Reset** (or deleting the bot) removes the
-  container and its files.
+- It stops after the Computer page's idle time (10 minutes at least; never when that's 0) and starts again on demand,
+  or with **Start it now**. **Reset** (or deleting the bot) removes the container and its files.
 
 ## Saved logins
 
@@ -91,7 +91,7 @@ doesn't protect them from someone who can read your user account's files.
 **Who can use it**: **Every bot** (the default), or only the bots you pick (**Hearth (no bot)** is plain chats). A bot
 that asks for a login set aside for others is told it can't use it before you're asked to approve anything, and nothing is typed.
 
-**Protect password and payment fields** — bots can only use saved logins, not type passwords themselves.
+**Protect password and payment fields** — bots can only use saved logins, not type passwords themselves. Off by default.
 
 ## Workspace files
 
@@ -101,13 +101,13 @@ The workspace folder (inside the data folder) is where bots read and write files
 
 ## Remote computers (SSH)
 
-**Remote computers**: add `user@host` (or an `~/.ssh/config` alias) with a note on what it is. Bots with the **Code**
-ability get `run_remote` and can run commands there.
+**Remote computers**: add a name, `user@host` (or an `~/.ssh/config` alias), the port, an optional key file and a note
+on what it is. Bots with the **Code** ability get `run_remote` and can run commands there.
 
 - Hearth uses your **SSH keys only**; it never prompts for a password. Set up key login first
   (`ssh-copy-id user@host`).
 - Each command asks first by default (Permissions → **Remote computers**).
-- **Test** checks the connection.
+- **Test** checks the connection. It also runs when you add a computer.
 
 The same machines are used by [Other agents](Other-Agents.md#agents-on-other-computers) to run Claude Code, Codex and
 friends remotely.

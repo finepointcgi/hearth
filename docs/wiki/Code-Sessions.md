@@ -11,8 +11,8 @@ searches, reads, edits (with diffs you can undo), runs builds, tests and git, an
 
 ## Before you start
 
-Coding is a bot ability. Turn on **Code** for the bot you want (Bots → bot → Abilities). The starter **Engineer** has
-it already.
+Coding is a bot ability. Turn on **Code** for the bot you want (Bots → bot → Abilities). **Theo**, the software
+engineer in the starter team, has it already.
 
 ## Starting a session
 
@@ -45,21 +45,24 @@ Switch any time from the bar under the chat header.
 
 | Mode | Behavior |
 |---|---|
-| **Ask before edits** | Every edit and every command asks first. Safest. |
+| **Ask before edits** | Every edit asks first, and so does every command (unless it runs in the sandbox). |
 | **Accept edits** | File edits apply straight away; commands still ask (unless they run in the sandbox). |
-| **Plan only** | Read-only. The agent investigates and proposes a plan; **Go ahead** switches mode and starts. |
+| **Plan only** | Read-only. The agent investigates and proposes a plan; **Go ahead, ask before edits** or **Go ahead, accept edits** switches mode and starts. |
 
 ## Project folders on normal bots
 
-A coding bot can also have a **project folder** (Bots → bot → Abilities → Coding). It then has the same coding tools
-there in its normal chats, and when another bot hands it work with `message_bot`, using the edit setting you chose
-(ask / allow / read only). Edits that need your OK are refused when you aren't watching (for example in a routine).
+A coding bot can also have a **project folder**: set **Folder on this computer** under Bots → bot → Abilities → **Files
+and commands on this computer**. It then has the same coding tools there in its normal chats, and when another bot
+hands it work with `message_bot`, using the edit setting you chose (ask / allow / read only). Edits that need your OK
+are refused when another bot handed it the work, and in a routine unless the routine is set to
+[ask you](Routines-and-Triggers.md#quiet-runs-approvals-and-hand-offs).
 
 ## The code sandbox
 
 With **Settings → Tools and MCP → Code sandbox → Run code in the sandbox** on, Python and shell commands run in a
-Docker container instead of directly on your computer. Commands in the sandbox don't need to ask in *Accept edits*
-mode. **Internet access in the sandbox** lets it install packages. See [Tools and MCP](Admin-Tools-and-MCP.md#code-sandbox).
+Docker container instead of directly on your computer. By default, commands in the sandbox don't ask. A
+bot set to run commands **On this computer** doesn't use the sandbox. **Internet access in the sandbox** lets it
+install packages. See [Tools and MCP](Admin-Tools-and-MCP.md#code-sandbox).
 
 ## Hand it to a different agent
 

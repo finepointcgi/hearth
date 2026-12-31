@@ -16,12 +16,14 @@ the address ends in `/v1`.
 
 **The bot ignores tools / says it can't search**
 - Is **Tools** on in the chat (options menu)?
-- Does the model support tool calling (🛠 next to its name)? Try `qwen3:8b` or larger.
+- Does the model support tool calling (a small wrench next to the model picker)? Try `qwen3:8b` or larger.
 - Does the bot have the ability on, and is the area not **Blocked** on Permissions?
 - Web search needs a SearXNG address.
 
 **Group chats go in circles or the wrong bot answers**
-Use a bigger model (`qwen3:8b`+) for coordinators. `@mention` the bot you want. Lower **MaxBotHops** if replies run on.
+Use a bigger model (`qwen3:8b`+) for coordinators. `@mention` the bot you want. If replies run on, lower
+`MaxBotHops` in `settings.json` in the [data folder](Admin-Installation-and-Hosting.md#the-data-folder) while Hearth is
+stopped.
 
 **Replies stop mid-sentence**
 Turn on **Continue replies that hit the length limit**, raise **Max reply tokens**, or the server's context length.
@@ -30,6 +32,23 @@ Turn on **Continue replies that hit the length limit**, raise **Max reply tokens
 Run `claude` once in a terminal and sign in (`/login`). Claude Code needs the desktop app or the web host with local
 access. If `claude` isn't on the service's PATH, enter its full path in the server's address field
 (`which claude` shows it).
+
+## Signing in
+
+**"Too many wrong tries. Wait a few minutes and try again."**
+Hearth refuses an address for up to 15 minutes after 10 wrong passwords.
+
+**"That Microsoft account isn't allowed to use this Hearth."**
+With separate accounts, the owner links the address in **Settings → Accounts**. Without them, add it to
+`Hearth:Microsoft:AllowedUsers`. See
+[Sign in with Microsoft](Admin-Security-and-Permissions.md#sign-in-with-microsoft-entra-id).
+
+**"Hearth isn't set up for single sign-on yet: its owner has to sign in first."**
+The person named in `Hearth:Oidc:OwnerUser` must sign in before anyone else.
+
+**Hearth won't start after a sign-in or proxy setting changed**
+An incomplete Microsoft setup, or a `Hearth:TrustedProxies` value it can't read, stops Hearth on purpose. The
+[logs](Admin-Monitoring.md#logs) say which.
 
 ## Phone and network
 
@@ -72,7 +91,7 @@ Closing the window leaves Hearth running. Right-click the flame by the clock and
 
 **Computer use does nothing on macOS**
 Grant **Screen Recording** and **Accessibility** to the app running Hearth (for the service: `dotnet`), then restart
-Hearth. Use **📸 Test screenshot**.
+Hearth. Use **Test screenshot** on **Settings → Computer**.
 
 **macOS keeps asking for Screen Recording and Accessibility again**
 macOS ties the permission to the app's signature. An ad-hoc signed build gets a new one every rebuild: build with
@@ -101,6 +120,9 @@ says so.
 
 **Webhook returns 403**
 Wrong or missing `token`. Copy the URL again from the routine, or send `X-Hearth-Token`.
+
+**Webhook returns 409**
+The routine is turned off. Turn it on in the bot's editor.
 
 **Webhooks from other machines don't arrive (desktop app)**
 The desktop app only accepts webhooks from the same computer. Use the web host.

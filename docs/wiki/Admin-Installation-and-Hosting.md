@@ -27,6 +27,29 @@ app and the API. Most installs should use it, as a service or in Docker.
   tool).
 - Linux desktop host: WebKitGTK — `sudo apt install libwebkit2gtk-4.1-0` (Fedora: `webkit2gtk4.1`).
 
+## One-command setup
+
+From a copy of the source, the setup script asks a few questions, then builds and opens Hearth:
+
+```bash
+./setup.sh                                              # macOS and Linux
+```
+
+```powershell
+powershell -ExecutionPolicy Bypass -File setup.ps1      # Windows
+```
+
+It offers to install the .NET 10 SDK if it's missing, finds a model server or offers to install Ollama with a model,
+and asks how to run Hearth (always on, just now or in Docker), whether other devices may connect (with a password of
+6+ characters) and whether to install the bots' browser.
+
+| macOS / Linux | Windows | Does |
+|---|---|---|
+| `--yes` | `-Yes` | Uses the recommended answers without asking |
+| `--dry-run` | `-DryRun` | Shows the steps, changes nothing |
+| `--uninstall` | `-Uninstall` | Removes the background service; the data stays |
+| `HEARTH_PORT` (env) | `-Port` | Port to listen on (default 5290; Docker uses 8080) |
+
 ## Run it once (to try)
 
 ```bash
@@ -76,8 +99,10 @@ Example: reachable from other devices, with a password:
 HEARTH_PASSWORD=pick-one HEARTH_PORT=5290 scripts/install-service-macos.sh
 ```
 
-**To update** after pulling new code, run the same install script again. Your data is not touched by install, update
-or uninstall.
+**To update** after pulling new code, run the same install script again with the same options: without the password
+option, Hearth goes back to answering only on this computer. For the Windows logon task, first run
+`Stop-ScheduledTask -TaskName Hearth`, because Windows locks files that are in use. Your data is not touched by install,
+update or uninstall.
 
 ### Windows service (servers)
 
@@ -99,7 +124,8 @@ computer, before anyone signs in. In PowerShell opened with **Run as administrat
 | Settings | `C:\ProgramData\Hearth\server.json`, readable only by the service and administrators. Restart the service after a change. |
 | Logs | Event Viewer → **Windows Logs → Application**, source **Hearth** |
 
-- `-OpenFirewall` lets other computers reach the port. Without `-Password`, only the server itself can connect.
+- `-OpenFirewall` lets other computers on work (domain) and private networks reach the port. Without `-Password`, only
+  the server itself can connect.
 - The service asks for the password on the server's own screen too, as several people may sign in to a server.
 - It has no desktop, so bots can't use Outlook (classic), the screen or the microphone. Use the logon task or the
   desktop app for those.
@@ -209,6 +235,8 @@ Upload the signed `.aab` to Google Play, or share the signed `.apk` directly. Wa
 |---|---|---|
 | `Hearth:Password` | env `Hearth__Password`, or `HEARTH_PASSWORD` for the scripts / compose | Single sign-in password for the web UI |
 | `Hearth:Microsoft:*` | env `Hearth__Microsoft__TenantId`, `…__ClientId`, `…__ClientSecret`, `…__AllowedUsers`, `…__PasswordSignIn` | [Sign in with Microsoft](Admin-Security-and-Permissions.md#sign-in-with-microsoft-entra-id) (Entra ID) on the web host |
+| `Hearth:Oidc:*` | env `Hearth__Oidc__Authority`, `…__ClientId`, `…__ClientSecret`, `…__OwnerUser`, `…__DisplayName`, `…__AutoCreateAccounts` | [Single sign-on with other providers](Admin-Security-and-Permissions.md#single-sign-on-with-other-providers) on the web host |
+| `Hearth:SignInOnThisComputer` | env `Hearth__SignInOnThisComputer=true` | Asks for sign-in [on the server's own computer](Admin-Security-and-Permissions.md#no-sign-in-on-the-servers-own-computer) too |
 | `Hearth:AllowLocalProcesses` | `--Hearth:AllowLocalProcesses=true` or env `Hearth__AllowLocalProcesses=true` | Enables local tools on the web host <a id="local-access"></a> |
 | `Hearth:TrustedProxies` | env `Hearth__TrustedProxies` | Reverse proxies on other computers or in Docker to believe ([Behind a reverse proxy](Admin-Security-and-Permissions.md#behind-a-reverse-proxy)) |
 | `HEARTH_CONFIG` | env | A JSON file with any of these `Hearth:` settings. Environment variables and the command line win over it. The Windows service uses one |
@@ -238,12 +266,19 @@ What's inside:
 | Path | Contents |
 |---|---|
 | `settings.json` | All settings. API keys and MCP secrets in it are encrypted. |
-| `vault.key` | The local encryption key (owner-only permissions). **Keep it with your backups.** |
-| `hearth.db` | Memory, profile, people notes, chat search index (SQLite) |
+| `vault.key` | The local encryption key (readable only by its owner on macOS and Linux; on Windows, the folder's permissions protect it). **Keep it with your backups.** |
+| `hearth.db` | Memory, profile, chat search index (SQLite) |
+| `people.json` | People and company notes |
 | `usage.db` | Token and cost records |
 | `bots.json`, `skills.json`, `channels.json`, `threads.json` | Bots, skills, chat-app links |
 | `conversations/` | One JSON file per chat |
+| `workflows.json`, `workflow-runs/` | Workflows and their runs |
+| `boards.json`, `prompts.json`, `workspaces.json` | Boards, saved prompts, chat workspaces |
+| `google.json`, `microsoft.json`, `inbox.json`, `phone.json`, `logins.json` | Connections and saved logins |
+| `accounts.json`, `accounts/` | [Separate accounts](Admin-Security-and-Permissions.md#separate-accounts-households): who can sign in, and everyone else's data. The owner's stays in the main folder. |
 | `documents/` | Your document library and index |
+| `meetings/` | Meeting recordings and notes |
+| `outlook/` | The index of mail and calendar from Outlook on this PC |
 | `skills/` | Approved skills as `SKILL.md` folders (readable by other agents) |
 | `workspace/` | The bots' shared workspace; browser downloads in `workspace/downloads` |
 | `browser-profile/`, `browser-profiles/` | The shared and per-bot browser sign-ins |
@@ -254,9 +289,9 @@ What's inside:
 
 ## Updates
 
-**Settings → About and updates** shows your version and looks for a new one once a day (turn that off there). When
-there is one, a downloaded release shows an **Update** button in the top bar; a copy built
-from source shows it only on that page.
+**Settings → About and updates** shows your version. The desktop app looks for a new one once a day (turn that off
+there); the web host looks when you open that page or click **Check now**. When there is one, a downloaded release shows
+an **Update** button in the top bar; a copy built from source shows it only on that page.
 
 - **Windows desktop app** (downloaded from the releases page): **Install and restart** downloads the new version,
   checks it against the release's `SHA256SUMS.txt`, closes Hearth, puts the new files in place and starts it again.

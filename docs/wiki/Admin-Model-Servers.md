@@ -107,11 +107,12 @@ bot. See [Bots](Bots.md#profile).
 | **Max reply tokens** | 0 = unlimited. |
 | **Context length (Ollama num_ctx)** | 0 = the model's default. |
 | **Continue replies that hit the length limit** | Up to twice, instead of stopping mid-sentence. |
-| **Check answers against their sources** | *After research (web pages, documents, email)* or *After any tool use*. The model re-reads its answer against what the tools returned and fixes anything unsupported. One or two extra turns. |
+| **Check answers against their sources** | *After research (web pages, documents, email)* or *After any tool use*. The model re-reads its answer against what the tools returned and fixes anything unsupported. One or two extra turns. *Off* skips it. |
 | **Default personality**, **Custom instructions** | Added to every system prompt. |
 | **Personality (SOUL.md)** | A voice every bot follows on top of its own role. Saved as `SOUL.md` in the data folder (the same file Hermes and OpenClaw use). |
 | **Show thinking from reasoning models** | Show the *Thought process* section. |
 | **Auto-name chats with the model** | Automatic chat titles. |
+| **Suggest your next message** | Shows a guess at your next message in the empty box, for one small extra request per reply. See [Chatting](Chatting.md). |
 | **Bots take initiative** | Bots act on clear next steps instead of asking first, schedule their own follow-ups, and hand big jobs to background tasks. Anything that changes things still follows Permissions. |
 
 ## Recommended models

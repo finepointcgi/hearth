@@ -47,8 +47,8 @@ Under **What bots can use**, tick the services you want:
 | **Sheets** | Find, read, write, append, create spreadsheets | `sheets_find`, `sheets_info`, `sheets_read`, `sheets_write`, `sheets_append`, `sheets_create`, `sheets_add_tab`, `sheets_clear` |
 | **Gmail** | Search, read, draft, send and organize email | `gmail_search`, `gmail_read`, `gmail_draft`, `gmail_send`, `gmail_organize` |
 | **Calendar** | Check your schedule, find free time, add, move and remove events | `calendar_events`, `calendar_free_time`, `calendar_create`, `calendar_update`, `calendar_delete` |
-| **Docs & Drive** | Find and read any file in your Drive, write new Google Docs | |
-| **Contacts** | Look up names, emails and phone numbers (read-only) | |
+| **Docs & Drive** | Find and read any file in your Drive, write new Google Docs | `drive_search`, `drive_read`, `docs_create` |
+| **Contacts** | Look up names, emails and phone numbers (read-only) | `find_contact` (also looks in Outlook contacts when Microsoft 365 is connected) |
 
 After ticking a new service, click **Reconnect to grant access** so Google asks for the extra permission.
 
@@ -71,15 +71,25 @@ Outlook mail and calendar, OneDrive, Word, Excel and To Do. One-time setup, abou
    **New registration**.
 2. Name it **Hearth**. Supported account types: **Accounts in any organizational directory and personal Microsoft
    accounts**. Leave Redirect URI empty. **Register**.
-3. Under **Authentication**, set **Allow public client flows** and save.
+3. Under **Authentication**, set **Allow public client flows** to **Yes** and save.
 4. On the **Overview** page copy the **Application (client) ID** and paste it into Hearth.
-5. Sign in when asked.
+5. Choose the kind of account under **Accounts** and click **Connect**. Open the page Hearth shows, enter the code and
+   sign in.
 
 Then turn it on for each bot under **Bots → (bot) → Abilities → Microsoft 365**. Chats without a bot can always use it.
 A work account's organization may need an admin to approve the permissions; personal accounts (outlook.com, hotmail)
 work right away.
 
-The Permissions page has separate rows for **Microsoft 365** and **Sending Outlook email**.
+Reading runs on its own. Drafts, files, events and spreadsheet edits ask first, and sending email always asks. The
+Permissions page has separate rows for **Microsoft 365** and **Sending Outlook email**.
+
+| Service | Tools |
+|---|---|
+| Outlook mail | `outlook_search`, `outlook_read`, `outlook_draft`, `outlook_send` |
+| Outlook calendar | `outlook_calendar`, `outlook_free_time`, `outlook_add_event`, `outlook_update_event` |
+| OneDrive and Word | `onedrive_search`, `onedrive_read`, `onedrive_write` |
+| Excel | `excel_read`, `excel_write` |
+| To Do | `todo` |
 
 **Calendar, Google or Outlook.**
 - **Find free time** (`calendar_free_time`, `outlook_free_time`) lists open slots of a given length. It looks only at
@@ -188,15 +198,16 @@ next check; removing one lets them in.
 
 Give a bot its own email address. People you allow can email it, and it replies in the same thread.
 
-1. Use a **separate mailbox** for the bot. For Gmail, create an **app password** and use `imap.gmail.com` /
-   `smtp.gmail.com`.
-2. Enter the IMAP/SMTP details and pick which bot answers.
+1. Use a **separate mailbox** for the bot. For Gmail, turn on 2-Step Verification, create an **app password** and use
+   `imap.gmail.com` / `smtp.gmail.com`.
+2. Enter the IMAP/SMTP details and pick the bot under **Who answers**.
 3. List **allowed senders**: addresses, or whole domains like `@yourcompany.com`.
-4. Tick **Check this mailbox**. **Check now** checks straight away.
+4. Switch on **Check this mailbox**. Hearth checks every 2 minutes; **Check now** checks straight away.
 
 Mail from anyone else is marked read and ignored. Each email thread is one conversation. Replies wait for your OK (on
 the Inbox, Telegram…) unless you set **Bot inbox → change** to **Allow** on the
-[Permissions](Admin-Security-and-Permissions.md) page. Inbox emails start out *guarded* against hidden instructions.
+[Permissions](Admin-Security-and-Permissions.md) page. A reply you don't answer within 24 hours isn't sent. Inbox
+emails start out *guarded* against hidden instructions.
 
 ## More connections
 

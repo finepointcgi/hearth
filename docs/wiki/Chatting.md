@@ -4,8 +4,8 @@
 
 ## Sending a message
 
-Type in the box at the bottom and press **Enter**. Replies stream in as they're written. While a reply is running,
-the send button turns into **■ Stop** (or press **Esc**).
+Type in the box at the bottom and press **Enter**. Replies stream in as they're written. While a reply is running, the
+send button turns into **■ Stop** (or press **Esc**). On a touch screen, **Enter** starts a new line; tap ↑ to send.
 
 You can keep typing while it answers: press **Enter** and your message waits above the box, then sends itself when the
 reply finishes. ✎ puts a waiting message back in the box to change it; ✕ removes it.
@@ -21,11 +21,21 @@ extra request to the model after each reply; turn it off under **Settings → Mo
 
 | Button | What it does |
 |---|---|
-| ＋ **Add files** | Add images (for vision models) or documents: PDF, text, code. Small files are pasted into the message; large ones are added to your [Documents](Documents-and-Files.md) and searched. Images are shrunk on your device before sending. |
+| ＋ **Add files** | Add images (for vision models, up to 10 per message), documents (PDF, Word, Excel, PowerPoint, text, code) or [recordings](Voice-and-Images.md#voice-memos-and-recordings), which are transcribed. Files up to 16,000 characters of text go into the message; longer ones are added to your [Documents](Documents-and-Files.md) and searched. Images are shrunk on your device before sending. You can also paste an image into the box. |
 | **Tools** (options) | Opens the options menu, below. |
 | 🎙 **Dictate** | Speak instead of typing. |
 | 🎧 **Talk hands-free** | A live voice conversation. See [Voice and images](Voice-and-Images.md). |
 | ↑ **Send** / ■ **Stop** | Send, or stop the reply that's running (**Esc**). While a reply runs, ↑ queues your next message. |
+
+### Attach a web page or a linked file
+
+Type `@` and an address or a path in your message to attach what's there:
+
+- `@https://example.com/page` attaches the page's text.
+- `@C:\Projects\notes.md`, `@/path/to/file` or `@~/file` attaches a file from a [linked folder](Documents-and-Files.md).
+  Type `@` and two or more letters of a file's name to pick from matches. A path can't contain spaces.
+
+A message can have up to 5 pages and 10 files this way. Hearth uses the first 16,000 characters of each.
 
 ### The options menu
 
@@ -36,7 +46,8 @@ extra request to the model after each reply; turn it off under **Settings → Mo
   thinking is shown under a collapsible **Thought process**.
 - **DeepSearch** — multi-step web research: several searches, reading pages, with numbered sources [1] [2] you can
   click. Needs a SearXNG address in **Settings → Web and images**.
-- **Personality** — *Regular*, *Fun* (sarcastic and irreverent), *Concise*, *Coder*, *Tutor*, or your own.
+- **Personality** — *Regular*, *Fun* (sarcastic and irreverent), *Concise*, *Coder*, *Tutor*, or your own. Shown in
+  chats without bots; a bot has its own personality.
 
 ## Under every reply
 
@@ -48,7 +59,7 @@ A row of small buttons appears under each answer, followed by the model name, sp
 |---|---|
 | **Copy** | Copy the reply as Markdown. |
 | 🔊 **Read aloud** | Speak the reply. |
-| ↻ **Regenerate** | Ask again for a different answer. The earlier answer is kept: **‹ 1 / 2 ›** switches between them. |
+| ↻ **Regenerate** | On the last reply: ask again for a different answer. The earlier answer is kept: **‹ 1 / 2 ›** switches between them. |
 | 👎 **That's wrong** | Tell Hearth what was wrong (e.g. *"The report goes to Sarah, not Sam"*). It fixes the cause: a memory, a skill, or its instructions. |
 | ⚡ **Save as skill** | Save *how* this was done as a skill so it's done the same way next time. See [Skills](Skills.md). |
 | ⏱ **Steps and timing** | How the reply was made: each model call and tool, with time and tokens, plus getting ready when that took a while. |
@@ -59,12 +70,19 @@ stepped in, that's its model. A reply that failed keeps its explanation, so it's
 
 Some replies also show:
 
-- **🧠 Learned** — what Hearth took away from this reply (a fact about you, a person, a preference). Click to see it;
-  **Take this back** removes it.
+- **🧠 Learned** — what Hearth took away from this reply (a fact about you, a person, a preference). **Undo** takes it
+  back. If it contradicts something Hearth knew, choose **The new one**, **What it knew** or **Both are true**.
 - **Drew on** — the memories, skills and people that shaped this answer.
+- **Checked against the sources and corrected** — what Hearth fixed after checking the answer. Click to see it.
+- **How the team got here** — in a group, the steps the bots took before the final answer.
+- **Preview** and **Download** — for [Office files and PDFs](Documents-and-Files.md) the bot made or changed.
+- **Make it a routine** or **Make it a skill** — an offer when you keep asking for the same thing. **Not now** turns it
+  down.
 
-Under messages you sent: **Edit** (change it and resend; the earlier version and everything after it are kept, and
-**‹ ›** switches back) and **⚡ Save this prompt as a reusable skill**.
+When a bot works through a plan, a **Plan** list above the message box shows the steps and how many are done.
+
+Under messages you sent: **Copy**, **Edit** (change it and **Save & submit**; the earlier version and everything after
+it are kept, and **‹ ›** switches back) and **⚡ Save this prompt as a reusable skill**.
 
 ## What replies can contain
 
@@ -101,9 +119,9 @@ box; type your question and send. (An open temporary chat takes the picture itse
 Hearth captures nothing until you press the shortcut, and sends nothing until you press **Send**.
 
 **Hide parts before you send.** Click the crossed-out eye on a picture in the message box, then drag over anything
-private. **Hide it** covers those parts in black for good, in the picture and in the text Hearth read from it (that text
-is read again from the covered picture). **Undo** removes the last box; **Esc** or **Cancel** leaves the picture as it
-was. This works for pictures you paste or attach too.
+private. **Hide it** (or **Hide them**) covers those parts in black for good, in the picture and in the text Hearth read
+from it (that text is read again from the covered picture). **Undo** removes the last box and **Clear all** removes
+every box; **Esc** or **Cancel** leaves the picture as it was. This works for pictures you paste or attach too.
 
 - **Use a model that can see pictures.** If [Tesseract](https://github.com/tesseract-ocr/tesseract) is installed in its
   usual folder, Hearth also reads the text in the picture on this computer and adds it to the message.
@@ -115,7 +133,8 @@ was. This works for pictures you paste or attach too.
 
 ## Chatting with bots
 
-- **One bot**: click its avatar under the search box (or in **Bots**). The chat header shows its name.
+- **One bot**: click its name under **Bots** at the top of the chat list (or open it from **Bots** in the rail). The
+  chat header shows its name.
 - **Several bots**: type `@Name` to bring a bot in, or `@everyone`. In a group, Hearth picks who should answer each
   message, or the people you mention answer. Bots can hand off to each other by mentioning a teammate.
 - The bar above the box shows quick-mention chips for everyone in the chat.
@@ -142,10 +161,13 @@ For a skill, whatever follows the name is its input:
 /imagine a lighthouse at dusk, oil painting
 ```
 
+`/imagine` needs [image generation](Voice-and-Images.md#generating-images) set up.
+
 ## Finding and organizing chats
 
-- **Search chats** (top of the side panel) searches titles and content. **Ctrl+K** (⌘K on a Mac) searches chats too,
-  along with bots, settings, files and more (see [Search everything](Tour-of-the-Interface.md#search-everything)).
+- **Search chats** (top of the side panel) finds chats by title, topic or folder name. To search what was said, press
+  **Ctrl+K** (⌘K on a Mac) and type at least three letters; it also finds bots, settings, files and more (see [Search
+  everything](Tour-of-the-Interface.md#search-everything)).
 - The selector next to it groups chats **By time**, **By person** (the bot you talked to) or **By topic**. Topics are
   set automatically after the first reply; change one with **⋯ → Set topic**.
 - Hover a chat and click **⋯** for **Pin**, **Rename**, **Move to folder**, **Set topic** and **Delete**. Chats get a

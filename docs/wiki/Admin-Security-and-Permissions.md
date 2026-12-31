@@ -11,6 +11,7 @@ without asking, and how secrets are protected.
 | Service installed **with** `HEARTH_PASSWORD` | Any device on your network, after signing in (listens on 0.0.0.0) |
 | Docker | Anyone who can reach port 8080; **always set `HEARTH_PASSWORD`** |
 | Tailscale (`tailscale serve`) | Only your own devices on your tailnet, over HTTPS |
+| [Public link with Cloudflare](Phone-and-Notifications.md#public-link-with-cloudflare-no-account) | Anyone with the `https://….trycloudflare.com` link reaches the sign-in page. Hearth starts it only when sign-in is required. |
 
 **Settings → Phone and remote access** warns in red if Hearth is reachable from your network without a password.
 
@@ -45,10 +46,16 @@ sign-in cookies aren't marked HTTPS-only. A value Hearth can't read stops it fro
 ### Single password
 
 Set `Hearth:Password` (env `Hearth__Password`, or `HEARTH_PASSWORD` for the install scripts and Docker). Everyone signs
-in with the same password at `/login`; `/signout` signs out. Two endpoints stay open on purpose:
+in with the same password at `/login`; `/signout` signs out. A sign-in lasts 30 days. After 10 wrong passwords from one
+address, Hearth refuses more tries from it for up to 15 minutes.
+
+These addresses stay open on purpose, because other programs call them:
 
 - `GET /health` — status for uptime monitors (no chat data).
 - `POST /hooks/{id}` — webhook triggers, each protected by its own secret.
+- `/v1/…` — the [API for other apps](Admin-API-and-Webhooks.md#api-for-other-apps-openai-compatible), off until you turn
+  it on; every call needs its key.
+- `/phone/…` — phone calls from Twilio, whose signature is checked.
 
 ### Separate accounts (households)
 
@@ -64,7 +71,14 @@ their name and password, or with Microsoft when [Microsoft sign-in](#sign-in-wit
    skills, and connect their own Google, Microsoft and chat apps. Use a different Telegram bot for each person. With
    Microsoft sign-in set up, you can give a Microsoft sign-in address instead of (or as well as) a password.
 3. Manage accounts here: **Change password**, **Microsoft sign-in** (link or change the address), **Can use this
-   computer**, and the bin to remove an account.
+   computer**, and the bin to remove an account. A removed account's data stays in `accounts/` in the data folder until
+   you delete it. Everyone else can change their own password on the same page.
+
+**Can use this computer** is off for everyone you add. It lets someone run code and commands, use other agents, control
+the screen and browser, reach other computers over SSH and link folders, all as you. Turn it on only for people you'd
+trust with your own login.
+
+The [API and incoming webhooks](Admin-API-and-Webhooks.md) work only for the owner's account.
 
 **Model servers are shared**: they're set up once, in your account, and everyone uses them.
 
@@ -113,7 +127,7 @@ Good to know:
   is never left open by mistake.
 - Before setting `PasswordSignIn` to `false`, link the owner's Microsoft address, or the owner can't sign in (Hearth
   logs a warning).
-- `/health` and the `/hooks/…` webhooks stay open, as with passwords.
+- `/health`, `/hooks/…`, `/v1/…` and `/phone/…` stay open, [as with passwords](#single-password).
 
 ### Single sign-on with other providers
 
@@ -163,7 +177,8 @@ Good to know:
 
 Areas include: Web, Browser, Your computer, Workspace files, Code, Google Sheets, Gmail, Sending email, Calendar,
 Microsoft 365, Sending Outlook email, Outlook on this PC, Google Docs & Drive, Contacts, Documents, Obsidian, Meeting
-recording, Memory, Teamwork, Skills, Remote computers, Bot inbox, and one row per MCP server.
+recording, Memory, Teamwork, Skills, Remote computers, Images, Bot inbox, New bots, Routines, Phone calls, Project
+folders, Other AI agents, and one row per MCP server.
 
 Buttons at the bottom:
 
@@ -217,7 +232,9 @@ controlled information, or your cloud service is approved for it.
 
 ### What bots did (audit log)
 
-Every tool call is logged. Filter by bot (or *Hearth (no bot)*), by text, and by **Today / 7 days / 30 days**.
+Every tool call is logged. Filter by bot (or *Hearth (no bot)*), by text, and by **Today / 7 days / 30 days**. The page
+shows up to 200 entries. Hearth keeps about the last 2,000 activity entries (`activity.jsonl` in the data folder) and
+drops older ones, so copy that file regularly if you must keep records longer.
 
 ### Routines and tasks
 
@@ -232,7 +249,9 @@ Allow an area explicitly if a routine must always do it.
 anything that changes things (sending, writing, running code or remote commands, saving memories or skills) **asks you
 first, with the reason shown**, even where it normally wouldn't.
 
-- Areas you set to **Allow** still run.
+- Areas you set to **Allow**, and tools you chose **Always allow** for, still run.
+- Creating or changing workspace files, making images, messaging other bots, and working inside a bot's own sandbox
+  don't trigger it.
 - Routines and tasks with no one to ask skip those actions.
 - Inbox emails and event-triggered routines start out guarded.
 
@@ -276,9 +295,10 @@ The banner is a label only: it doesn't check content or limit where content goes
 
 ## Secrets
 
-- **Encrypted at rest** with a local key (`vault.key` in the data folder, owner-only permissions): model-server API
-  keys, MCP environment values and headers in `settings.json`, chat-app tokens, Google and Microsoft credentials, the
-  ntfy token, and saved logins.
+- **Encrypted at rest** with a local key (`vault.key` in the data folder): model-server API keys, MCP environment values
+  and headers, the Hearth API key, webhook signing secrets, chat-app tokens, Google and Microsoft credentials, the ntfy
+  token, and saved logins. On macOS and Linux only the key's owner can read it; on Windows, the data folder's
+  permissions protect it.
 - **Saved logins** (Computer page): bots sign in with `browser_fill_login` or `desktop_type_login` without the
   password ever reaching the model or the chat. Encrypted with AES-GCM. This keeps them out of chats and logs, but
   doesn't protect them from someone who can read your user account's files.
@@ -287,8 +307,8 @@ The banner is a label only: it doesn't check content or limit where content goes
 
 ## Other safety rails
 
-- Bots can't loop forever: at most 8 bot replies per message (`MaxBotHops`), two per bot; tasks have a cycle budget;
-  code sessions max 60 tool rounds per reply.
+- Bots can't loop forever: at most 8 bot replies per message (`MaxBotHops` in `settings.json`), two per bot; tasks have
+  a cycle budget; code sessions max 60 tool rounds per reply.
 - File tools are sandboxed to the workspace or project folder (symbolic links can't escape).
 - Model output: raw HTML and non-web links are not rendered; `html`/`svg` previews run sandboxed.
 - Skill imports are scanned for risky content and wait for review.
@@ -302,5 +322,5 @@ The banner is a label only: it doesn't check content or limit where content goes
 2. Review **Permissions**; consider the **Careful** preset at first.
 3. Leave **Guard against hidden instructions** on.
 4. Turn off bot abilities you don't need.
-5. Set up a [daily backup](Admin-Backup-and-Restore.md) and keep it private.
+5. Point the [daily backup](Admin-Backup-and-Restore.md#daily-copies) at a private folder off this computer.
 6. Turn on [phone notifications](Phone-and-Notifications.md#phone-notifications-ntfy) so approvals reach you.

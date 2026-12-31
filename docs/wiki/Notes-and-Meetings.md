@@ -111,8 +111,10 @@ and they're included in [backups](Admin-Backup-and-Restore.md). Audio still wait
 | Computer | Records |
 |---|---|
 | Windows | What the default speakers play (and the default communications device, if different), plus the default communications microphone |
-| macOS | The microphone. To record the other people in a call, install a loopback device such as BlackHole and send the call's audio through it |
+| macOS | The microphone. Needs `ffmpeg` (`brew install ffmpeg`). To record the other people in a call, install a loopback device such as BlackHole and send the call's audio through it |
 | Linux | The default output's PulseAudio/PipeWire monitor and the default input. Needs `ffmpeg` and `pactl` |
+
+Your own voice is recorded too unless you switch off **Record my microphone too** under Settings → Notes and meetings.
 
 Recording needs the desktop app, or the web host running on that computer with local access. It isn't available in
 the phone app or in Docker. Pick your headset or speakers before you start; switching devices mid-meeting isn't

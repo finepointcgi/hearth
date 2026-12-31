@@ -97,7 +97,7 @@ PC). **Paige** (planner) and **Jules** (comedian) are templates. A team set up b
 - **1:1 chats**: click a bot in the sidebar.
 - **Group chats** (2–6 bots): you write normally and Hearth picks who answers (a quick routing call to the
   model), or you address someone with `@Name` / `@everyone`. Bots hand work to each other by @mentioning
-  a teammate, who replies next. At most 8 bot replies per message (Settings → `MaxBotHops`) and two per
+  a teammate, who replies next. At most 8 bot replies per message (`MaxBotHops` in `settings.json`) and two per
   bot, so they can't loop forever.
 - **Bot-to-bot messages**: with tools on, a bot can `message_bot` any teammate. The message and reply
   appear in the recipient's own chat (marked unread) and come back to the sender as a tool result.
