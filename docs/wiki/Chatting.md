@@ -166,8 +166,8 @@ For a skill, whatever follows the name is its input:
 ## Finding and organizing chats
 
 - **Search chats** (top of the side panel) finds chats by title, topic or folder name. To search what was said, press
-  **Ctrl+K** (⌘K on a Mac) and type at least three letters; it also finds bots, settings, files and more (see [Search
-  everything](Tour-of-the-Interface.md#search-everything)).
+  **Ctrl+K** (⌘K on a Mac) and type at least three letters; it also finds bots, settings, files and more (see
+  [Search everything](Tour-of-the-Interface.md#search-everything)).
 - The selector next to it groups chats **By time**, **By person** (the bot you talked to) or **By topic**. Topics are
   set automatically after the first reply; change one with **⋯ → Set topic**.
 - Hover a chat and click **⋯** for **Pin**, **Rename**, **Move to folder**, **Set topic** and **Delete**. Chats get a

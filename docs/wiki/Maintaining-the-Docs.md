@@ -57,7 +57,8 @@ Two shots need a different setup:
 
 - `Home.md` — the start page; `_Sidebar.md` — navigation (GitHub wikis show it on every page).
 - User guide pages, then `Admin-*.md` pages.
-- Links are relative (`Bots.md`), so they work in the repository, on the docs site, and in a GitHub wiki.
+- Links are relative (`Bots.md`), so they work in the repository, on the docs site, and in a GitHub wiki. Keep a link's text on one line; the docs
+  site doesn't convert a link whose text wraps.
 
 ## The docs site
 

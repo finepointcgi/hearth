@@ -115,8 +115,8 @@ In the top bar of a chat:
 ## The flame by the clock (Windows desktop app)
 
 Closing the window leaves Hearth running, so routines, replies and chat apps carry on. Click the flame by the clock, or
-start Hearth again, to bring the window back. Right-click it to [ask about your
-screen](Chatting.md#ask-about-your-screen), open the [dock](#the-dock-at-the-top-of-the-screen-windows-desktop-app)
+start Hearth again, to bring the window back. Right-click it to
+[ask about your screen](Chatting.md#ask-about-your-screen), open the [dock](#the-dock-at-the-top-of-the-screen-windows-desktop-app)
 (when it's on) or **quit**. If you don't see the flame, it's behind the **^** arrow; drag it out to keep it in view.
 
 To have closing the window quit Hearth, turn off **Settings → Desktop app → Keep running when the window is closed**.
@@ -124,8 +124,8 @@ On macOS and Linux, closing the window always quits.
 
 While the window is closed or behind other apps, the flame shows **alerts**: approvals waiting for you, problems, task
 updates, heartbeat alerts and bots following up. Click one to open its chat. Alerts from chats with Outlook content or a
-picture of the screen say only *Open Hearth to see more*. Turn them off with **Show alerts by the clock**. [Quiet hours
-and the daily summary](Phone-and-Notifications.md#quiet-hours-and-daily-summary) hold back these alerts too; the summary
+picture of the screen say only *Open Hearth to see more*. Turn them off with **Show alerts by the clock**.
+[Quiet hours and the daily summary](Phone-and-Notifications.md#quiet-hours-and-daily-summary) hold back these alerts too; the summary
 itself goes to your phone, not here.
 
 **Start Hearth when you sign in to Windows** starts it behind the flame, without opening the window, so routines run
