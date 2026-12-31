@@ -12,8 +12,8 @@ server (below).
 
 In a browser:
 
-- The microphone works only on an **https** address or on `localhost`. On a phone, use the [Tailscale
-  link](Phone-and-Notifications.md#recommended-tailscale-works-anywhere-private-https).
+- The microphone works only on an **https** address or on `localhost`. On a phone, use the
+  [Tailscale link](Phone-and-Notifications.md#recommended-tailscale-works-anywhere-private-https).
 - Chrome sends the audio to Google to transcribe unless you set a speech-to-text server.
 - Firefox has no speech recognition of its own, so it needs a speech-to-text server.
 
